@@ -182,4 +182,89 @@ if ($LinkExit -ne 0) {
     exit $LinkExit
 }
 
+
+Write-Section "Reproduce Ninja's cmd.exe link wrapper"
+# Ninja executes CMake's link rule through cmd.exe /C. Re-run the exact same
+# link using that shell layer to detect quoting/path-resolution differences.
+$CmdExecutable = Join-Path $OutputDirectory "test-cmd.exe"
+$CmdLib = Join-Path $OutputDirectory "test-cmd.lib"
+$CmdPdb = Join-Path $OutputDirectory "test-cmd.pdb"
+$CmdLog = Join-Path $OutputDirectory "cmd-link-output.txt"
+$ComSpec = if ($env:ComSpec) { $env:ComSpec } else { Join-Path $env:SystemRoot "System32\cmd.exe" }
+
+$cmdInner = 'cd . && "' + $Clang + '" --target=arm64-pc-windows-msvc -nostartfiles -nostdlib -march=armv8.7a+fp16+dotprod+i8mm -fvectorize -ffp-model=fast -flto -D_GNU_SOURCE -O0 -D_DEBUG -D_DLL -D_MT -Xclang --dependent-lib=msvcrtd -g -Xclang -gcodeview -Xlinker /subsystem:console -fuse-ld=lld "' + $Object + '" -o "' + $CmdExecutable + '" -Xlinker /MANIFEST:EMBED -Xlinker /implib:' + $CmdLib + ' -Xlinker /pdb:' + $CmdPdb + ' -Xlinker /version:0.0 -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 -loldnames && cd .'
+$cmdArguments = '/C "' + $cmdInner + '"'
+Write-Host ("cmd.exe: {0}" -f $ComSpec)
+Write-Host ("Command: {0}" -f $cmdArguments)
+
+$processInfo = New-Object System.Diagnostics.ProcessStartInfo
+$processInfo.FileName = $ComSpec
+$processInfo.Arguments = $cmdArguments
+$processInfo.WorkingDirectory = $OutputDirectory
+$processInfo.UseShellExecute = $false
+$processInfo.CreateNoWindow = $true
+$processInfo.RedirectStandardOutput = $true
+$processInfo.RedirectStandardError = $true
+$process = New-Object System.Diagnostics.Process
+$process.StartInfo = $processInfo
+[void]$process.Start()
+$stdoutTask = $process.StandardOutput.ReadToEndAsync()
+$stderrTask = $process.StandardError.ReadToEndAsync()
+$process.WaitForExit()
+$cmdExit = $process.ExitCode
+$cmdText = $stdoutTask.Result + $stderrTask.Result
+$cmdText | Tee-Object -FilePath $CmdLog
+Write-Host ("cmd.exe link exit code: {0}" -f $cmdExit)
+Write-Host ("cmd.exe executable created: {0}" -f (Test-Path -LiteralPath $CmdExecutable -PathType Leaf))
+Write-Host ("cmd.exe log: {0}" -f $CmdLog)
+
+Write-Section "Compiler short path"
+# GetShortPathName is used only for the diagnostic. If 8.3 names are disabled,
+# Windows may return the original path; that result is reported, not assumed.
+if (-not ("NpurunShortPathNative" -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class NpurunShortPathNative {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern uint GetShortPathName(string longPath, StringBuilder shortPath, uint bufferLength);
+}
+'@
+}
+$shortBuffer = New-Object System.Text.StringBuilder 32768
+$shortLength = [NpurunShortPathNative]::GetShortPathName($Clang, $shortBuffer, [uint32]$shortBuffer.Capacity)
+$ShortClang = if ($shortLength -gt 0 -and $shortLength -lt $shortBuffer.Capacity) { $shortBuffer.ToString() } else { $Clang }
+Write-Host ("Long compiler path:  {0}" -f $Clang)
+Write-Host ("Short compiler path: {0}" -f $ShortClang)
+
+if ($ShortClang -ne $Clang) {
+    $ShortExecutable = Join-Path $OutputDirectory "test-short.exe"
+    $ShortInner = $cmdInner.Replace('"' + $Clang + '"', '"' + $ShortClang + '"').Replace('"' + $CmdExecutable + '"', '"' + $ShortExecutable + '"')
+    $ShortArguments = '/C "' + $ShortInner + '"'
+    $shortInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $shortInfo.FileName = $ComSpec
+    $shortInfo.Arguments = $ShortArguments
+    $shortInfo.WorkingDirectory = $OutputDirectory
+    $shortInfo.UseShellExecute = $false
+    $shortInfo.CreateNoWindow = $true
+    $shortInfo.RedirectStandardOutput = $true
+    $shortInfo.RedirectStandardError = $true
+    $shortProcess = New-Object System.Diagnostics.Process
+    $shortProcess.StartInfo = $shortInfo
+    [void]$shortProcess.Start()
+    $shortStdoutTask = $shortProcess.StandardOutput.ReadToEndAsync()
+    $shortStderrTask = $shortProcess.StandardError.ReadToEndAsync()
+    $shortProcess.WaitForExit()
+    $shortExit = $shortProcess.ExitCode
+    $shortText = $shortStdoutTask.Result + $shortStderrTask.Result
+    $shortLog = Join-Path $OutputDirectory "cmd-short-path-output.txt"
+    $shortText | Tee-Object -FilePath $shortLog
+    Write-Host ("Short-path cmd.exe link exit code: {0}" -f $shortExit)
+    Write-Host ("Short-path executable created: {0}" -f (Test-Path -LiteralPath $ShortExecutable -PathType Leaf))
+}
+else {
+    Write-Host "No distinct 8.3 compiler path is available; short-path comparison skipped." -ForegroundColor Yellow
+}
+
 Write-Host "The isolated ARM64 link succeeded. The remaining CMake failure is likely in its generated try-compile command or CMake tool selection." -ForegroundColor Green
