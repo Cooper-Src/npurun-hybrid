@@ -61,7 +61,7 @@ From the npurun-hybrid repository root, use the pinned build helper:
 .\scripts\build-llama-snapdragon.ps1 -Backend OpenCL
 ```
 
-The helper clones llama.cpp at the reviewed commit into the ignored `third_party/llama.cpp` directory, installs the pinned Snapdragon user presets, and configures/builds/installs the native Windows ARM64 target directly with CMake and NMake (or JOM if installed). It does not invoke the upstream Ninja-based Windows build wrapper. The first run can stop after cloning if the SDK environment is not installed yet. In that case, install the OpenCL SDK using the pinned upstream setup helper:
+The helper clones llama.cpp at the reviewed commit into the ignored `third_party/llama.cpp` directory, installs the pinned Snapdragon user presets, and configures/builds/installs the native Windows ARM64 target directly with CMake and NMake (or JOM if installed). It does not invoke the upstream Ninja-based Windows build wrapper. The installed package is written to the parent repository's ignored `target/llama.cpp-snapdragon` directory, outside the vendored source checkout, so repeated builds do not mark llama.cpp as locally modified. The first run can stop after cloning if the SDK environment is not installed yet. In that case, install the OpenCL SDK using the pinned upstream setup helper:
 
 ```powershell
 python .\third_party\llama.cpp\scripts\snapdragon\setup-sdk.py --opencl
