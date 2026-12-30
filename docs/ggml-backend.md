@@ -28,18 +28,13 @@ That source snapshot includes a native Windows ARM64 Snapdragon preset with both
 
 ## Build the llama.cpp sidecar
 
-On a native Windows-on-Snapdragon machine, install the C++ prerequisites from the upstream Windows guide: **Visual Studio 2026 (18.x) with MSVC ARM64 standard/runtime libraries, a Windows SDK with ARM64 UM libraries and UCRT, and the Windows Driver Kit**, plus LLVM/Clang, CMake, Git, Python, **Ninja**, the Adreno OpenCL SDK and (for HTP) the Hexagon SDK. Clang is the compiler, but it still relies on the Visual Studio and Windows SDK libraries to link Windows executables. The pinned CMake preset uses Ninja as its build generator.
+On a native Windows-on-Snapdragon machine, install the C++ prerequisites from the upstream Windows guide: **Visual Studio 2026 (18.x) with MSVC ARM64 standard/runtime libraries, a Windows SDK with ARM64 UM libraries and UCRT, and the Windows Driver Kit**, plus LLVM/Clang, CMake, Git and Python (used by the Qualcomm SDK installer), the Adreno OpenCL SDK and (for HTP) the Hexagon SDK. Clang is the compiler, but it relies on the Visual Studio and Windows SDK libraries to link Windows executables.
 
-In Visual Studio Installer, select the **Desktop development with C++** workload and make sure the latest MSVC ARM64/ARM64EC build tools, a Windows 11 SDK (including ARM64 libraries and UCRT), and the Windows Driver Kit are installed. The helper checks for Clang, LLD, Visual Studio 2026, the MSVC ARM64 runtime libraries, and the Windows SDK ARM64/UCRT libraries before cloning or configuring llama.cpp. If the check fails, use the exact missing-component message to repair the Visual Studio installation.
+In Visual Studio Installer, select the **Desktop development with C++** workload and make sure the latest MSVC ARM64/ARM64EC build tools, a Windows 11 SDK (including ARM64 libraries and UCRT), and the Windows Driver Kit are installed. The helper checks for Clang, LLD, Visual Studio 2026, the MSVC ARM64 runtime libraries, Windows SDK tools, and the ARM64/UCRT libraries before configuring llama.cpp.
 
-```powershell
-winget install --id Ninja-build.Ninja -e
-ninja --version
-```
+**The Windows helper intentionally overrides upstream's Ninja generator with NMake Makefiles.** Your diagnostics proved that a direct ARM64 Clang/LLD link succeeds, while Ninja's generated `cmd.exe /C "cd . && ... && cd ."` invocation fails on this machine. NMake uses CMake's makefile link-script path instead of that Ninja command wrapper. The helper also passes the discovered `mt.exe` and `rc.exe` paths explicitly to CMake and resolves LLVM/SDK paths to Windows 8.3 short paths where available.
 
-Close and reopen PowerShell after installation so Ninja is available on `PATH`. The build helper now checks for Ninja before starting CMake and prints this installation command when it is missing.
-
-The build helper also resolves LLVM's Windows 8.3 short path (for example, `C:\PROGRA~1\LLVM\bin`) and prepends it to `PATH` before CMake configures the compiler. The ARM64 diagnostic showed that direct Clang/LLD linking succeeds, and that Ninja's nested `cmd.exe /C` form fails when the compiler executable is quoted but succeeds with a quote-free short compiler path. When an earlier failed configure cached the long LLVM path, the helper removes that failed `build-windows` directory so CMake can rediscover the compiler. If Windows short paths are disabled for the LLVM directory, install LLVM at a path without spaces (for example, `C:\LLVM`).
+NMake builds serially. When `jom.exe` is available on `PATH`, the helper automatically selects CMake's **NMake Makefiles JOM** generator and builds in parallel using the requested `-Jobs` count. JOM is optional; the standard Visual Studio Build Tools installation provides NMake.
 
 The build must also run inside the Visual Studio ARM64 developer environment. From a normal PowerShell window, initialize it with the Visual Studio launcher (the helper will stop with this command if the environment is not active):
 
@@ -57,7 +52,7 @@ From the npurun-hybrid repository root, use the pinned build helper:
 .\scripts\build-llama-snapdragon.ps1 -Backend OpenCL
 ```
 
-The helper clones llama.cpp at the reviewed commit into the ignored `third_party/llama.cpp` directory and invokes its native Windows Snapdragon build script. The first run can stop after cloning if the SDK environment is not installed yet. In that case, install the OpenCL SDK using the pinned upstream setup helper:
+The helper clones llama.cpp at the reviewed commit into the ignored `third_party/llama.cpp` directory, installs the pinned Snapdragon user presets, and configures/builds/installs the native Windows ARM64 target directly with CMake and NMake (or JOM if installed). It does not invoke the upstream Ninja-based Windows build wrapper. The first run can stop after cloning if the SDK environment is not installed yet. In that case, install the OpenCL SDK using the pinned upstream setup helper:
 
 ```powershell
 python .\third_party\llama.cpp\scripts\snapdragon\setup-sdk.py --opencl
@@ -69,14 +64,14 @@ Open a new PowerShell window so the SDK environment variables are loaded, then r
 python .\third_party\llama.cpp\scripts\snapdragon\setup-sdk.py --hexagon --opencl
 ```
 
-If CMake's initial Clang compile succeeds but its link step still reports `The system cannot find the path specified`, run the isolated linker diagnostic from the same ARM64 Developer PowerShell session:
+The isolated linker diagnostic remains available for future compiler or SDK regressions. Run it from the same ARM64 Developer PowerShell session if a direct compile/link check is needed:
 
 ```powershell
 git pull --ff-only
 .\scripts\diagnose-snapdragon-link.ps1
 ```
 
-It compiles a trivial ARM64 object in a short temporary path, links it directly with LLD, then repeats the link through `cmd.exe /C` (the shell layer used by Ninja) and compares the long LLVM path with the Windows 8.3 short path when available. It also prints the resolved tools, ARM64 library lookup results, and separate logs for each test. Share the complete output before changing linker selection or SDK versions.
+It compiles a trivial ARM64 object in a short temporary path, links it directly with LLD, then compares direct linking with several `cmd.exe` invocation forms. It also prints the resolved tools, ARM64 library lookup results, and separate logs for each test.
 
 The OpenCL-only build is the least disruptive first hardware check: it validates the Adreno SDK and does not require enabling Windows test-signing. After it builds, run the installed `llama-server.exe --list-devices` and check that the Adreno GPU is enumerated.
 
