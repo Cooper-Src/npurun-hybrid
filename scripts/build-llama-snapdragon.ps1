@@ -67,7 +67,7 @@ if (-not (Test-Path -LiteralPath $LldLink -PathType Leaf)) {
     }
 }
 
-$VsWhere = Join-Path \${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+$VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
 if (-not (Test-Path -LiteralPath $VsWhere -PathType Leaf)) {
     throw "Visual Studio 2026 is required for the native Windows ARM64 link. Install Visual Studio 2026 (Community or Pro) with Desktop development with C++, MSVC ARM64 libraries, the Windows SDK/UCRT and Windows Driver Kit, then rerun this script."
 }
@@ -104,7 +104,7 @@ if (-not $MsvcArm64LibsFound) {
     throw "Visual Studio was found, but its MSVC ARM64 runtime libraries are missing. In Visual Studio Installer, modify the VS 2026 installation and add the latest MSVC ARM64/ARM64EC build tools."
 }
 
-$WindowsKitLibRoot = Join-Path \${env:ProgramFiles(x86)} "Windows Kits\10\Lib"
+$WindowsKitLibRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\Lib"
 $WindowsKitArm64LibsFound = $false
 if (Test-Path -LiteralPath $WindowsKitLibRoot -PathType Container) {
     $WindowsKitVersions = Get-ChildItem -LiteralPath $WindowsKitLibRoot -Directory -ErrorAction SilentlyContinue
