@@ -14,7 +14,13 @@ See [GGML backend integration](docs/ggml-backend.md), [Hybrid architecture](docs
 
 ## GGUF / Adreno / Hexagon path
 
-The GGUF path is experimental and uses a separately-built llama.cpp server:
+The GGUF path is experimental and uses a separately-built llama.cpp server. The CLI can be built without the optional Genie/QNN dependency for Adreno-only use:
+ 
+```powershell
+cargo build --release -p npurun-cli --no-default-features
+```
+
+To retain the inherited Genie commands as well, install/configure QAIRT and build with `--features genie` (enabled by default in a standard CLI build).
 
 ```powershell
 # List the backends exposed by your llama.cpp build.
@@ -70,8 +76,11 @@ into 14.9 tok/s on Qwen3-4B). Verified on hardware.
 ## Quick start (≈5 minutes once prerequisites are in place)
 
 ```powershell
-# Install npurun once your prerequisites are in place (see below).
-cargo install --path crates/npurun-cli
+# Install the full Genie + GGUF CLI (requires QAIRT/QNN SDK).
+cargo install --path crates/npurun-cli --features genie
+
+# Or build the GGUF/Adreno-only CLI without the Qualcomm SDK:
+cargo build --release -p npurun-cli --no-default-features
 
 # Download a model — auto-extracts and writes a manifest.
 npurun pull qwen3-4b-instruct-2507
