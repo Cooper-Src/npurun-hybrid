@@ -39,6 +39,8 @@ ninja --version
 
 Close and reopen PowerShell after installation so Ninja is available on `PATH`. The build helper now checks for Ninja before starting CMake and prints this installation command when it is missing.
 
+The build helper also resolves LLVM's Windows 8.3 short path (for example, `C:\PROGRA~1\LLVM\bin`) and prepends it to `PATH` before CMake configures the compiler. The ARM64 diagnostic showed that direct Clang/LLD linking succeeds, and that Ninja's nested `cmd.exe /C` form fails when the compiler executable is quoted but succeeds with a quote-free short compiler path. When an earlier failed configure cached the long LLVM path, the helper removes that failed `build-windows` directory so CMake can rediscover the compiler. If Windows short paths are disabled for the LLVM directory, install LLVM at a path without spaces (for example, `C:\LLVM`).
+
 The build must also run inside the Visual Studio ARM64 developer environment. From a normal PowerShell window, initialize it with the Visual Studio launcher (the helper will stop with this command if the environment is not active):
 
 ```powershell
