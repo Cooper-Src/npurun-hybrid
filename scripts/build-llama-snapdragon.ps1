@@ -52,7 +52,6 @@ if (-not (Test-Path -LiteralPath $SourceDirectory -PathType Container)) {
     Invoke-NativeCommand -FilePath $Git.Source -Arguments @(
         "clone",
         "--filter=blob:none",
-        "--no-checkout",
         $RepositoryUrl,
         $SourceDirectory
     )
@@ -73,21 +72,46 @@ if ($NormalizedOrigin -ne $RepositoryUrl) {
     throw "The existing checkout has an unexpected origin ($Origin). Expected $RepositoryUrl."
 }
 
-$WorkingTree = & $Git.Source -C $SourceDirectory status --porcelain
+$WorkingTree = @(& $Git.Source -C $SourceDirectory status --porcelain --untracked-files=all)
 if ($LASTEXITCODE -ne 0) {
     throw "Could not inspect the llama.cpp working tree."
 }
-if (-not [string]::IsNullOrWhiteSpace(($WorkingTree -join ""))) {
+
+# A clone created by an earlier version of this helper used --no-checkout.
+# Git reports every tracked file as an unstaged deletion in that state. Only
+# treat the tree as uninitialized when every status entry is exactly such a
+# deletion; any edit, staged change, or untracked file still stops the build.
+$IsUninitializedWorkingTree = ($WorkingTree.Count -gt 0)
+if ($IsUninitializedWorkingTree) {
+    foreach ($Entry in $WorkingTree) {
+        if ($Entry -notmatch '^ D ') {
+            $IsUninitializedWorkingTree = $false
+            break
+        }
+    }
+}
+
+if ($WorkingTree.Count -gt 0 -and -not $IsUninitializedWorkingTree) {
     throw "The llama.cpp checkout has local changes. Commit or stash them before running this build script."
+}
+if ($IsUninitializedWorkingTree) {
+    Write-Host "Initializing the existing llama.cpp clone (no working tree was checked out)." -ForegroundColor Yellow
 }
 
 Write-Host "Fetching pinned llama.cpp revision $PinnedCommit" -ForegroundColor Cyan
 Invoke-NativeCommand -FilePath $Git.Source -Arguments @(
     "-C", $SourceDirectory, "fetch", "--depth", "1", "origin", $PinnedCommit
 )
-Invoke-NativeCommand -FilePath $Git.Source -Arguments @(
-    "-C", $SourceDirectory, "checkout", "--detach", $PinnedCommit
-)
+if ($IsUninitializedWorkingTree) {
+    Invoke-NativeCommand -FilePath $Git.Source -Arguments @(
+        "-C", $SourceDirectory, "checkout", "--force", "--detach", $PinnedCommit
+    )
+}
+else {
+    Invoke-NativeCommand -FilePath $Git.Source -Arguments @(
+        "-C", $SourceDirectory, "checkout", "--detach", $PinnedCommit
+    )
+}
 
 $BuildScript = Join-Path $SourceDirectory "scripts\snapdragon\build.py"
 if (-not (Test-Path -LiteralPath $BuildScript -PathType Leaf)) {
