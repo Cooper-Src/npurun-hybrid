@@ -46,6 +46,12 @@ if (-not $CMake) {
     throw "CMake was not found on PATH. Install CMake and reopen PowerShell."
 }
 
+$Ninja = Get-Command ninja -ErrorAction SilentlyContinue
+if (-not $Ninja) {
+    throw "Ninja was not found on PATH. Install it with 'winget install --id Ninja-build.Ninja -e', then close and reopen PowerShell and verify with 'ninja --version'."
+}
+Invoke-NativeCommand -FilePath $Ninja.Source -Arguments @("--version")
+
 if (-not (Test-Path -LiteralPath $SourceDirectory -PathType Container)) {
     New-Item -ItemType Directory -Path $ParentDirectory -Force | Out-Null
     Write-Host "Cloning llama.cpp into $SourceDirectory" -ForegroundColor Cyan
