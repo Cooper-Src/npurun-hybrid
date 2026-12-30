@@ -66,3 +66,6 @@ qnn_profile_*.csv
 .claude/
 run-claude.cmd
 CLAUDE.md
+
+# Locally cloned llama.cpp Snapdragon build tree
+/third_party/llama.cpp/

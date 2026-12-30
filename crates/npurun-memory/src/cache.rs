@@ -23,10 +23,10 @@ pub enum CacheError {
     /// The key is already resident. Existing entries are never silently replaced.
     #[error("chunk key is already present in the cache")]
     KeyAlreadyPresent,
-    /// All resident chunks that could make room are currently held by callers.
+    /// The unpinned resident chunks cannot free enough space for the new chunk.
     #[error(
         "cannot cache {requested_bytes} bytes: {resident_bytes} bytes resident, \
-         {capacity_bytes} bytes capacity, and no unpinned entry can be evicted"
+         {capacity_bytes} bytes capacity, and insufficient unpinned capacity"
     )]
     NoEvictableSpace {
         /// Size of the incoming chunk.

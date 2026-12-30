@@ -1,0 +1,157 @@
+[CmdletBinding()]
+param(
+    [ValidateSet("OpenCL", "Dual")]
+    [string]$Backend = "OpenCL",
+
+    [string]$SourceDirectory = (Join-Path $PSScriptRoot "..\third_party\llama.cpp"),
+
+    [ValidateRange(1, 256)]
+    [int]$Jobs = [Environment]::ProcessorCount
+)
+
+$ErrorActionPreference = "Stop"
+
+$RepositoryUrl = "https://github.com/ggml-org/llama.cpp"
+$PinnedCommit = "e5a20b0c0a5a891c64dcd2b03514d39d8821fbe6"
+$SourceDirectory = [System.IO.Path]::GetFullPath($SourceDirectory)
+$ParentDirectory = Split-Path -Parent $SourceDirectory
+
+function Invoke-NativeCommand {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FilePath,
+
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments
+    )
+
+    & $FilePath @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Command failed with exit code $LASTEXITCODE: $FilePath $($Arguments -join ' ')"
+    }
+}
+
+$Git = Get-Command git -ErrorAction SilentlyContinue
+if (-not $Git) {
+    throw "Git was not found on PATH. Install Git for Windows ARM64 and reopen PowerShell."
+}
+
+$Python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $Python) {
+    throw "Python was not found on PATH. Install Python 3.10+ and reopen PowerShell."
+}
+
+$CMake = Get-Command cmake -ErrorAction SilentlyContinue
+if (-not $CMake) {
+    throw "CMake was not found on PATH. Install CMake and reopen PowerShell."
+}
+
+if (-not (Test-Path -LiteralPath $SourceDirectory -PathType Container)) {
+    New-Item -ItemType Directory -Path $ParentDirectory -Force | Out-Null
+    Write-Host "Cloning llama.cpp into $SourceDirectory" -ForegroundColor Cyan
+    Invoke-NativeCommand -FilePath $Git.Source -Arguments @(
+        "clone",
+        "--filter=blob:none",
+        "--no-checkout",
+        $RepositoryUrl,
+        $SourceDirectory
+    )
+}
+elseif (-not (Test-Path -LiteralPath (Join-Path $SourceDirectory ".git"))) {
+    throw "SourceDirectory exists but is not a Git checkout: $SourceDirectory"
+}
+
+if ($Backend -eq "OpenCL" -or $Backend -eq "Dual") {
+    if ([string]::IsNullOrWhiteSpace($env:OPENCL_SDK_ROOT) -or
+        -not (Test-Path -LiteralPath $env:OPENCL_SDK_ROOT -PathType Container)) {
+        throw ("OPENCL_SDK_ROOT is not set. Run python `"{0}\scripts\snapdragon\setup-sdk.py`" --opencl, then open a new PowerShell window." -f $SourceDirectory)
+    }
+}
+
+if ($Backend -eq "Dual") {
+    $requiredHexagonPaths = @(
+        @{ Name = "HEXAGON_SDK_ROOT"; Value = $env:HEXAGON_SDK_ROOT; Kind = "Directory" },
+        @{ Name = "HEXAGON_TOOLS_ROOT"; Value = $env:HEXAGON_TOOLS_ROOT; Kind = "Directory" },
+        @{ Name = "HEXAGON_HTP_CERT"; Value = $env:HEXAGON_HTP_CERT; Kind = "File" },
+        @{ Name = "WINDOWS_SDK_BIN"; Value = $env:WINDOWS_SDK_BIN; Kind = "Directory" }
+    )
+
+    foreach ($entry in $requiredHexagonPaths) {
+        $pathType = if ($entry.Kind -eq "File") { "Leaf" } else { "Container" }
+        if ([string]::IsNullOrWhiteSpace($entry.Value) -or
+            -not (Test-Path -LiteralPath $entry.Value -PathType $pathType)) {
+            throw "$($entry.Name) is missing or invalid. Follow the upstream Snapdragon Windows guide before selecting -Backend Dual."
+        }
+    }
+
+    Write-Warning "Dual mode builds Adreno OpenCL and Hexagon HTP. The HTP Ops package must be signed and trusted; Windows test-signing may be required. This script will not change BCD, Secure Boot, or certificate stores."
+}
+
+$Origin = & $Git.Source -C $SourceDirectory remote get-url origin
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not read the origin URL from $SourceDirectory."
+}
+$NormalizedOrigin = $Origin.Trim().TrimEnd("/")
+if ($NormalizedOrigin.EndsWith(".git", [System.StringComparison]::OrdinalIgnoreCase)) {
+    $NormalizedOrigin = $NormalizedOrigin.Substring(0, $NormalizedOrigin.Length - 4)
+}
+if ($NormalizedOrigin -ne $RepositoryUrl) {
+    throw "The existing checkout has an unexpected origin ($Origin). Expected $RepositoryUrl."
+}
+
+$WorkingTree = & $Git.Source -C $SourceDirectory status --porcelain
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not inspect the llama.cpp working tree."
+}
+if (-not [string]::IsNullOrWhiteSpace(($WorkingTree -join ""))) {
+    throw "The llama.cpp checkout has local changes. Commit or stash them before running this build script."
+}
+
+Write-Host "Fetching pinned llama.cpp revision $PinnedCommit" -ForegroundColor Cyan
+Invoke-NativeCommand -FilePath $Git.Source -Arguments @(
+    "-C", $SourceDirectory, "fetch", "--depth", "1", "origin", $PinnedCommit
+)
+Invoke-NativeCommand -FilePath $Git.Source -Arguments @(
+    "-C", $SourceDirectory, "checkout", "--detach", $PinnedCommit
+)
+
+$BuildScript = Join-Path $SourceDirectory "scripts\snapdragon\build.py"
+if (-not (Test-Path -LiteralPath $BuildScript -PathType Leaf)) {
+    throw "The pinned llama.cpp checkout does not contain scripts\snapdragon\build.py."
+}
+
+$BuildArguments = @(
+    $BuildScript,
+    "--target", "windows",
+    "--jobs", $Jobs.ToString()
+)
+if ($Backend -eq "OpenCL") {
+    $BuildArguments += "--opencl-only"
+}
+
+Write-Host "Building llama.cpp for native Snapdragon Windows ($Backend)..." -ForegroundColor Cyan
+Push-Location $SourceDirectory
+try {
+    Invoke-NativeCommand -FilePath $Python.Source -Arguments $BuildArguments
+}
+finally {
+    Pop-Location
+}
+
+$InstallRoot = Join-Path $SourceDirectory "pkg-windows\llama.cpp"
+$Server = Get-ChildItem -LiteralPath $InstallRoot -Filter "llama-server.exe" -File -Recurse |
+    Select-Object -First 1
+
+if (-not $Server) {
+    throw "Build completed, but llama-server.exe was not found under $InstallRoot."
+}
+
+Write-Host ""
+Write-Host "llama-server build completed:" -ForegroundColor Green
+Write-Host ("  {0}" -f $Server.FullName)
+Write-Host ""
+Write-Host "Check devices with:" -ForegroundColor Cyan
+Write-Host ('  npurun gguf-devices --server-exe "{0}"' -f $Server.FullName)
+Write-Host ""
+Write-Host "Run a model with:" -ForegroundColor Cyan
+Write-Host ('  npurun gguf-serve "D:\Models\model.gguf" --server-exe "{0}" --gpu-layers -1' -f $Server.FullName)

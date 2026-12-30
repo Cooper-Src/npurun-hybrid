@@ -30,18 +30,22 @@ That source snapshot includes a native Windows ARM64 Snapdragon preset with both
 
 On a native Windows-on-Snapdragon machine, install the C++ prerequisites from the upstream Windows guide: Visual Studio ARM64 build tools, LLVM/Clang, CMake, Git, Python, the Adreno OpenCL SDK and (for HTP) the Hexagon SDK.
 
-Clone llama.cpp and build its Snapdragon Windows target:
+From the npurun-hybrid repository root, use the pinned build helper:
 
 ```powershell
-git clone https://github.com/ggml-org/llama.cpp third_party/llama.cpp
-cd third_party/llama.cpp
+.\scripts\build-llama-snapdragon.ps1 -Backend OpenCL
+```
 
-# Review the SDK manifest and validate installed paths.
-python ggml\src\ggml-hexagon\toolchain.py show
-python ggml\src\ggml-hexagon\toolchain.py validate --target windows
+The helper clones llama.cpp at the reviewed commit into the ignored `third_party/llama.cpp` directory and invokes its native Windows Snapdragon build script. The first run can stop after cloning if the SDK environment is not installed yet. In that case, install the OpenCL SDK using the pinned upstream setup helper:
 
-# Upstream build helper selects arm64-windows-snapdragon-release.
-python scripts\snapdragon\build.py --target windows --opencl-only
+```powershell
+python .\third_party\llama.cpp\scripts\snapdragon\setup-sdk.py --opencl
+```
+
+Open a new PowerShell window so the SDK environment variables are loaded, then rerun the npurun build helper. The upstream setup helper supports a combined SDK install with:
+
+```powershell
+python .\third_party\llama.cpp\scripts\snapdragon\setup-sdk.py --hexagon --opencl
 ```
 
 The OpenCL-only build is the least disruptive first hardware check: it validates the Adreno SDK and does not require enabling Windows test-signing. After it builds, run the installed `llama-server.exe --list-devices` and check that the Adreno GPU is enumerated.
@@ -49,12 +53,12 @@ The OpenCL-only build is the least disruptive first hardware check: it validates
 The dual-backend build uses the standard Snapdragon preset (OpenCL + Hexagon):
 
 ```powershell
-python scripts\snapdragon\build.py --target windows
+.\scripts\build-llama-snapdragon.ps1 -Backend Dual
 ```
 
 **Windows Hexagon warning:** upstream documents that HTP Ops libraries must be included in a signed catalog, and its Windows setup requires a trusted signing certificate plus Windows test-signing for the development driver path. The Adreno OpenCL backend does not require this. Test-signing changes Windows boot security state and may require Secure Boot changes; do not enable it merely to get the GPU path working. Follow the current upstream guide and understand the security implications before attempting HTP.
 
-Once the executable is built and installed, either put `llama-server.exe` on `PATH` or pass its full path to npurun.
+Once the executable is built and installed, either put `llama-server.exe` on `PATH` or pass its full path to npurun. The helper prints the installed executable path when it succeeds.
 
 ## Run it from npurun
 

@@ -24,7 +24,7 @@ npurun gguf-devices
 npurun gguf-serve "D:\Models\model.gguf" --gpu-layers -1 --load-mode mmap --lazy-mode auto
 ```
 
-Build llama.cpp for Snapdragon Windows first. Its native Snapdragon target can enable Adreno OpenCL and Hexagon HTP; see [the GGML backend integration notes](docs/ggml-backend.md). If you bind outside loopback, set a non-empty `LLAMA_API_KEY` environment variable before starting the server. The wrapper refuses unauthenticated non-loopback binds.
+Build llama.cpp for Snapdragon Windows using the pinned helper described in [GGML backend integration](docs/ggml-backend.md). The upstream Snapdragon preset supports Adreno OpenCL and Hexagon HTP; see the integration notes for SDK and Windows driver requirements. If you bind outside loopback, set a non-empty `LLAMA_API_KEY` environment variable before starting the server. The wrapper refuses unauthenticated non-loopback binds.
 
 The `--lazy-mode` option uses llama.cpp's architecture-marked lazy tensor support. It does **not** turn every dense transformer weight into a streamed tensor, and it does not yet connect the `npurun-memory` chunk cache to GGML. Do not assume a model larger than physical RAM will run until that exact model/backend combination has been tested.
 
