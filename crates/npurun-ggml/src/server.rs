@@ -65,6 +65,27 @@ impl LazyMode {
     }
 }
 
+/// Controls whether the chat template should enable model reasoning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReasoningMode {
+    /// Let llama.cpp infer the setting from the chat template.
+    Auto,
+    /// Explicitly enable reasoning where the template supports it.
+    On,
+    /// Explicitly disable reasoning where the template supports it.
+    Off,
+}
+
+impl ReasoningMode {
+    fn as_arg(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::On => "on",
+            Self::Off => "off",
+        }
+    }
+}
+
 /// Configuration for launching a llama-server process.
 #[derive(Debug, Clone)]
 pub struct GgmlServerConfig {
@@ -94,6 +115,8 @@ pub struct GgmlServerConfig {
     pub load_mode: LoadMode,
     /// Architecture-marked lazy tensor loading mode.
     pub lazy_mode: LazyMode,
+    /// Chat-template reasoning mode.
+    pub reasoning: ReasoningMode,
     /// Optional K-cache format, for example q8_0 or q4_0.
     pub cache_type_k: Option<String>,
     /// Optional V-cache format, for example q8_0 or q4_0.
@@ -116,6 +139,7 @@ impl GgmlServerConfig {
             micro_batch_size: None,
             load_mode: LoadMode::Mmap,
             lazy_mode: LazyMode::Auto,
+            reasoning: ReasoningMode::Auto,
             cache_type_k: None,
             cache_type_v: None,
         }
@@ -151,6 +175,8 @@ impl GgmlServerConfig {
             OsString::from(self.load_mode.as_arg()),
             OsString::from("--lazy-mode"),
             OsString::from(self.lazy_mode.as_arg()),
+            OsString::from("--reasoning"),
+            OsString::from(self.reasoning.as_arg()),
         ];
 
         if let Some(device) = self.device.as_deref() {
@@ -375,7 +401,7 @@ pub async fn list_devices(executable: impl Into<PathBuf>) -> Result<String, Ggml
 
 #[cfg(test)]
 mod tests {
-    use super::{GgmlServerConfig, LazyMode, LoadMode};
+    use super::{GgmlServerConfig, LazyMode, LoadMode, ReasoningMode};
 
     #[test]
     fn builds_args_without_splitting_model_paths() {
@@ -392,6 +418,7 @@ mod tests {
         config.cache_type_k = Some("q8_0".to_string());
         config.load_mode = LoadMode::Mmap;
         config.lazy_mode = LazyMode::On;
+        config.reasoning = ReasoningMode::Off;
 
         let args = config
             .build_args()
@@ -410,6 +437,7 @@ mod tests {
         assert!(args.windows(2).any(|pair| pair[0] == "--ctx-size" && pair[1] == "4096"));
         assert!(args.windows(2).any(|pair| pair[0] == "--load-mode" && pair[1] == "mmap"));
         assert!(args.windows(2).any(|pair| pair[0] == "--lazy-mode" && pair[1] == "on"));
+        assert!(args.windows(2).any(|pair| pair[0] == "--reasoning" && pair[1] == "off"));
         std::fs::remove_file(path).unwrap();
     }
 
