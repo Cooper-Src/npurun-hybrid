@@ -18,7 +18,7 @@ jobs:
       - name: cargo fmt
         run: cargo fmt --all -- --check
       - name: cargo clippy (default-members only)
-        run: cargo clippy --workspace --exclude qnn --exclude qnn-sys -- -D warnings
+        run: cargo clippy --workspace --exclude qnn --exclude qnn-sys --no-default-features -- -D warnings
 
   build-default:
     name: build (default-members, x64 host, no SDK)
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: cargo build
-        run: cargo build --workspace --exclude qnn --exclude qnn-sys
+        run: cargo build --workspace --exclude qnn --exclude qnn-sys --no-default-features
 
   test-default:
     name: test (default-members)
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: cargo test
-        run: cargo test --workspace --exclude qnn --exclude qnn-sys
+        run: cargo test --workspace --exclude qnn --exclude qnn-sys --no-default-features
 
   hybrid-crates:
     name: hybrid memory + GGML adapter (no Qualcomm SDK)
@@ -66,6 +66,8 @@ jobs:
           Write-Host "PowerShell 5.1 parser accepted $scriptPath" -ForegroundColor Green
       - name: clippy (hybrid crates only)
         run: cargo clippy -p npurun-memory -p npurun-ggml --all-targets --locked -- -D warnings
+      - name: build GGUF-only CLI without Qualcomm SDK
+        run: cargo build -p npurun-cli --no-default-features --locked
       - name: tests (hybrid crates only)
         run: cargo test -p npurun-memory -p npurun-ggml --locked
 
