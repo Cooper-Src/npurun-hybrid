@@ -135,11 +135,7 @@ where
     /// Candidate selection is completed before any entry is removed. A failed
     /// insertion therefore cannot flush useful cold entries when the remaining
     /// resident buffers are pinned by active readers.
-    fn evict_for(
-        &mut self,
-        required_bytes: u64,
-        requested_bytes: u64,
-    ) -> Result<(), CacheError> {
+    fn evict_for(&mut self, required_bytes: u64, requested_bytes: u64) -> Result<(), CacheError> {
         let mut candidates = Vec::new();
         let mut bytes_selected = 0u64;
 
@@ -152,8 +148,8 @@ where
             }
 
             candidates.push(key.clone());
-            bytes_selected = bytes_selected
-                .saturating_add(u64::try_from(value.len()).unwrap_or(u64::MAX));
+            bytes_selected =
+                bytes_selected.saturating_add(u64::try_from(value.len()).unwrap_or(u64::MAX));
             if bytes_selected >= required_bytes {
                 break;
             }
@@ -172,8 +168,7 @@ where
                 if let Some(position) = self.lru.iter().position(|candidate| candidate == &key) {
                     self.lru.remove(position);
                 }
-                self.resident_bytes -=
-                    u64::try_from(value.len()).unwrap_or(u64::MAX);
+                self.resident_bytes -= u64::try_from(value.len()).unwrap_or(u64::MAX);
             }
         }
 
