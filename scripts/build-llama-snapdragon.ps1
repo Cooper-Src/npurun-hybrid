@@ -15,6 +15,7 @@ $RepositoryUrl = "https://github.com/ggml-org/llama.cpp"
 $PinnedCommit = "e5a20b0c0a5a891c64dcd2b03514d39d8821fbe6"
 $SourceDirectory = [System.IO.Path]::GetFullPath($SourceDirectory)
 $ParentDirectory = Split-Path -Parent $SourceDirectory
+$ProgramFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
 
 function Invoke-NativeCommand {
     param(
@@ -25,10 +26,32 @@ function Invoke-NativeCommand {
         [string[]]$Arguments
     )
 
+    Write-Host ("+ {0} {1}" -f $FilePath, ($Arguments -join " "))
     & $FilePath @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw ("Command failed with exit code {0}: {1} {2}" -f $LASTEXITCODE, $FilePath, ($Arguments -join ' '))
+    $ExitCode = $LASTEXITCODE
+    if ($ExitCode -ne 0) {
+        throw ("Command failed with exit code {0}: {1} {2}" -f $ExitCode, $FilePath, ($Arguments -join " "))
     }
+}
+
+function Get-ShortPath {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    $Buffer = New-Object System.Text.StringBuilder 32768
+    $Length = [NpurunBuildShortPathNative]::GetShortPathName($Path, $Buffer, [uint32]$Buffer.Capacity)
+    if ($Length -eq 0 -or $Length -ge $Buffer.Capacity) {
+        throw "Could not obtain a Windows short path for '$Path'."
+    }
+
+    $Result = $Buffer.ToString()
+    if ($Result -match '\s') {
+        throw "The Windows short path for '$Path' still contains spaces ('$Result')."
+    }
+
+    return $Result
 }
 
 $Git = Get-Command git -ErrorAction SilentlyContinue
@@ -36,34 +59,23 @@ if (-not $Git) {
     throw "Git was not found on PATH. Install Git for Windows ARM64 and reopen PowerShell."
 }
 
-$Python = Get-Command python -ErrorAction SilentlyContinue
-if (-not $Python) {
-    throw "Python was not found on PATH. Install Python 3.10+ and reopen PowerShell."
-}
-
 $CMake = Get-Command cmake -ErrorAction SilentlyContinue
 if (-not $CMake) {
     throw "CMake was not found on PATH. Install CMake and reopen PowerShell."
 }
 
-$Ninja = Get-Command ninja -ErrorAction SilentlyContinue
-if (-not $Ninja) {
-    throw "Ninja was not found on PATH. Install it with 'winget install --id Ninja-build.Ninja -e', then close and reopen PowerShell and verify with 'ninja --version'."
+$NMake = Get-Command nmake.exe -ErrorAction SilentlyContinue
+if (-not $NMake) {
+    throw "NMake was not found on PATH. Open Developer PowerShell for Visual Studio 2026 with -Arch arm64 and ensure the MSVC ARM64 build tools are installed."
 }
-Invoke-NativeCommand -FilePath $Ninja.Source -Arguments @("--version")
 
-# Clang is the compiler, but the Windows ARM64 link still depends on the
-# MSVC runtime and Windows SDK libraries supplied by Visual Studio.
-$Clang = Get-Command clang -ErrorAction SilentlyContinue
-if (-not $Clang) {
-    throw "Clang was not found on PATH. Install the LLVM/Clang package and reopen PowerShell."
+$Clang = Get-Command clang.exe -ErrorAction SilentlyContinue
+$ClangPlusPlus = Get-Command clang++.exe -ErrorAction SilentlyContinue
+if (-not $Clang -or -not $ClangPlusPlus) {
+    throw "clang.exe and clang++.exe were not found on PATH. Install LLVM/Clang and reopen the ARM64 developer shell."
 }
 $LlvmBin = Split-Path -Parent $Clang.Source
 
-# Ninja emits CMake compiler invocations through cmd.exe /C. On Windows,
-# quoted executable paths can break the nested cmd.exe quoting used by Ninja.
-# The diagnostic confirms that the same link succeeds when the compiler path
-# has no spaces and is passed without quotes. Prefer the compiler's 8.3 path.
 if (-not ("NpurunBuildShortPathNative" -as [type])) {
     Add-Type -TypeDefinition @'
 using System.Text;
@@ -74,33 +86,23 @@ public static class NpurunBuildShortPathNative {
 }
 '@
 }
-$ShortPathBuffer = New-Object System.Text.StringBuilder 32768
-$ShortPathLength = [NpurunBuildShortPathNative]::GetShortPathName($LlvmBin, $ShortPathBuffer, [uint32]$ShortPathBuffer.Capacity)
-if ($ShortPathLength -eq 0 -or $ShortPathLength -ge $ShortPathBuffer.Capacity) {
-    throw "Could not obtain a Windows short path for LLVM at '$LlvmBin'. Move/reinstall LLVM to a path without spaces, such as C:\LLVM, then rerun this helper."
-}
-$ShortLlvmBin = $ShortPathBuffer.ToString()
-if ($ShortLlvmBin -match '\s') {
-    throw "The Windows short path for LLVM still contains spaces ('$ShortLlvmBin'). Move/reinstall LLVM to a path without spaces, such as C:\LLVM, then rerun this helper."
-}
+
+$ShortLlvmBin = Get-ShortPath -Path $LlvmBin
 if (-not (Test-Path -LiteralPath (Join-Path $ShortLlvmBin "clang.exe") -PathType Leaf) -or
     -not (Test-Path -LiteralPath (Join-Path $ShortLlvmBin "clang++.exe") -PathType Leaf)) {
     throw "The LLVM short path '$ShortLlvmBin' does not expose both clang.exe and clang++.exe."
 }
 $env:PATH = "$ShortLlvmBin;$env:PATH"
-Write-Host ("Using quote-free LLVM compiler path for CMake/Ninja: {0}" -f $ShortLlvmBin) -ForegroundColor Green
+Write-Host ("Using quote-free LLVM compiler path: {0}" -f $ShortLlvmBin) -ForegroundColor Green
 
 $LldLink = Join-Path $LlvmBin "lld-link.exe"
 if (-not (Test-Path -LiteralPath $LldLink -PathType Leaf)) {
-    $LldCommand = Get-Command lld-link -ErrorAction SilentlyContinue
-    if (-not $LldCommand) {
-        throw "lld-link.exe was not found beside clang.exe or on PATH. Repair the LLVM installation and ensure the LLVM linker tools are installed."
-    }
+    throw "lld-link.exe was not found beside clang.exe. Repair the LLVM installation."
 }
 
-$VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+$VsWhere = Join-Path $ProgramFilesX86 "Microsoft Visual Studio\Installer\vswhere.exe"
 if (-not (Test-Path -LiteralPath $VsWhere -PathType Leaf)) {
-    throw "Visual Studio 2026 is required for the native Windows ARM64 link. Install Visual Studio 2026 (Community or Pro) with Desktop development with C++, MSVC ARM64 libraries, the Windows SDK/UCRT and Windows Driver Kit, then rerun this script."
+    throw "Visual Studio 2026 is required. Install Visual Studio 2026 Build Tools with Desktop development with C++, MSVC ARM64 libraries, and the Windows SDK/UCRT."
 }
 
 $VsInstall = (& $VsWhere -latest -products * -property installationPath | Select-Object -First 1)
@@ -115,11 +117,9 @@ catch {
     throw "Could not parse the Visual Studio installation version '$VsVersionText'."
 }
 if ($VsVersion.Major -lt 18) {
-    throw "The pinned Snapdragon build requires Visual Studio 2026 (18.x) or newer; detected $VsVersionText at $VsInstall. Update Visual Studio and install its ARM64 C++ components."
+    throw "The pinned Snapdragon build requires Visual Studio 2026 (18.x) or newer; detected $VsVersionText at $VsInstall."
 }
 
-# The upstream toolchain uses clang.exe with the MSVC ABI. The compiler needs
-# the Visual Studio developer-shell environment, not just the libraries on disk.
 $VsDevShell = Join-Path $VsInstall "Common7\Tools\Launch-VsDevShell.ps1"
 if (-not (Test-Path -LiteralPath $VsDevShell -PathType Leaf)) {
     throw "The Visual Studio developer-shell launcher was not found at $VsDevShell. Repair the Visual Studio installation."
@@ -135,10 +135,17 @@ if ([string]::IsNullOrWhiteSpace($env:LIB) -or [string]::IsNullOrWhiteSpace($env
 }
 
 $ManifestTool = Get-Command mt.exe -ErrorAction SilentlyContinue
+$ResourceCompiler = Get-Command rc.exe -ErrorAction SilentlyContinue
 if (-not $ManifestTool) {
     throw "mt.exe (the Windows SDK manifest tool) was not found on PATH. Install the Windows 11 SDK tools and open Developer PowerShell for VS 2026 again."
 }
-Write-Host ("Visual Studio ARM64 environment ready; manifest tool: {0}" -f $ManifestTool.Source) -ForegroundColor Green
+if (-not $ResourceCompiler) {
+    throw "rc.exe (the Windows SDK resource compiler) was not found on PATH. Install the Windows 11 SDK tools and open Developer PowerShell for VS 2026 again."
+}
+$ShortManifestTool = Get-ShortPath -Path $ManifestTool.Source
+$ShortResourceCompiler = Get-ShortPath -Path $ResourceCompiler.Source
+Write-Host ("Visual Studio ARM64 environment ready; mt.exe: {0}" -f $ShortManifestTool) -ForegroundColor Green
+Write-Host ("NMake generator selected: {0}" -f $NMake.Source) -ForegroundColor Green
 
 $MsvcLibRoot = Join-Path $VsInstall "VC\Tools\MSVC"
 $MsvcArm64LibsFound = $false
@@ -154,10 +161,10 @@ if (Test-Path -LiteralPath $MsvcLibRoot -PathType Container) {
     }
 }
 if (-not $MsvcArm64LibsFound) {
-    throw "Visual Studio was found, but its MSVC ARM64 runtime libraries are missing. In Visual Studio Installer, modify the VS 2026 installation and add the latest MSVC ARM64/ARM64EC build tools."
+    throw "Visual Studio was found, but its MSVC ARM64 runtime libraries are missing. Add the latest MSVC ARM64/ARM64EC build tools in Visual Studio Installer."
 }
 
-$WindowsKitLibRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\Lib"
+$WindowsKitLibRoot = Join-Path $ProgramFilesX86 "Windows Kits\10\Lib"
 $WindowsKitArm64LibsFound = $false
 if (Test-Path -LiteralPath $WindowsKitLibRoot -PathType Container) {
     $WindowsKitVersions = Get-ChildItem -LiteralPath $WindowsKitLibRoot -Directory -ErrorAction SilentlyContinue
@@ -172,7 +179,7 @@ if (Test-Path -LiteralPath $WindowsKitLibRoot -PathType Container) {
     }
 }
 if (-not $WindowsKitArm64LibsFound) {
-    throw "The Windows SDK ARM64 libraries or UCRT are missing. In Visual Studio Installer, add a Windows 11 SDK that includes ARM64 UM libraries and UCRT. The expected files are um\arm64\kernel32.lib and ucrt\arm64\ucrt.lib under Windows Kits\10\Lib."
+    throw "The Windows SDK ARM64 libraries or UCRT are missing. Add a Windows 11 SDK with ARM64 UM libraries and UCRT."
 }
 
 if (-not (Test-Path -LiteralPath $SourceDirectory -PathType Container)) {
@@ -206,10 +213,6 @@ if ($LASTEXITCODE -ne 0) {
     throw "Could not inspect the llama.cpp working tree."
 }
 
-# A clone created by an earlier version of this helper used --no-checkout.
-# Git reports every tracked file as an unstaged deletion in that state. Only
-# treat the tree as uninitialized when every status entry is exactly such a
-# deletion; any edit, staged change, or untracked file still stops the build.
 $IsUninitializedWorkingTree = ($WorkingTree.Count -gt 0)
 if ($IsUninitializedWorkingTree) {
     foreach ($Entry in $WorkingTree) {
@@ -219,7 +222,6 @@ if ($IsUninitializedWorkingTree) {
         }
     }
 }
-
 if ($WorkingTree.Count -gt 0 -and -not $IsUninitializedWorkingTree) {
     throw "The llama.cpp checkout has local changes. Commit or stash them before running this build script."
 }
@@ -242,16 +244,39 @@ else {
     )
 }
 
-$BuildScript = Join-Path $SourceDirectory "scripts\snapdragon\build.py"
-if (-not (Test-Path -LiteralPath $BuildScript -PathType Leaf)) {
-    throw "The pinned llama.cpp checkout does not contain scripts\snapdragon\build.py."
+$PresetSource = Join-Path $SourceDirectory "docs\backend\snapdragon\CMakeUserPresets.json"
+$PresetDestination = Join-Path $SourceDirectory "CMakeUserPresets.json"
+if (-not (Test-Path -LiteralPath $PresetSource -PathType Leaf)) {
+    throw "The pinned llama.cpp checkout is missing docs\backend\snapdragon\CMakeUserPresets.json."
 }
-
+$CopyPreset = -not (Test-Path -LiteralPath $PresetDestination -PathType Leaf)
+if (-not $CopyPreset) {
+    $SourceHash = (Get-FileHash -LiteralPath $PresetSource -Algorithm SHA256).Hash
+    $DestinationHash = (Get-FileHash -LiteralPath $PresetDestination -Algorithm SHA256).Hash
+    $CopyPreset = ($SourceHash -ne $DestinationHash)
+}
+if ($CopyPreset) {
+    if (Test-Path -LiteralPath $PresetDestination -PathType Leaf) {
+        $BackupPreset = "$PresetDestination.npurun-backup"
+        Copy-Item -LiteralPath $PresetDestination -Destination $BackupPreset -Force
+        Write-Warning "The existing CMakeUserPresets.json was backed up to $BackupPreset."
+    }
+    Copy-Item -LiteralPath $PresetSource -Destination $PresetDestination -Force
+    Write-Host "Installed the pinned Snapdragon CMake user presets." -ForegroundColor Green
+}
 
 if ($Backend -eq "OpenCL" -or $Backend -eq "Dual") {
     if ([string]::IsNullOrWhiteSpace($env:OPENCL_SDK_ROOT) -or
         -not (Test-Path -LiteralPath $env:OPENCL_SDK_ROOT -PathType Container)) {
-        throw ("OPENCL_SDK_ROOT is not set. Run python `"{0}\scripts\snapdragon\setup-sdk.py`" --opencl, then open a new PowerShell window." -f $SourceDirectory)
+        $SetupCommand = 'python "{0}\scripts\snapdragon\setup-sdk.py" --opencl' -f $SourceDirectory
+        throw ("OPENCL_SDK_ROOT is not set. Run {0}, then open a new PowerShell window." -f $SetupCommand)
+    }
+
+    $OpenClHeaders = Join-Path $env:OPENCL_SDK_ROOT "include\CL"
+    $OpenClLibrary = Join-Path $env:OPENCL_SDK_ROOT "lib\OpenCL.lib"
+    if (-not (Test-Path -LiteralPath $OpenClHeaders -PathType Container) -or
+        -not (Test-Path -LiteralPath $OpenClLibrary -PathType Leaf)) {
+        throw "OPENCL_SDK_ROOT exists, but does not contain include\CL and lib\OpenCL.lib. Reinstall the Adreno OpenCL SDK with setup-sdk.py --opencl."
     }
 }
 
@@ -274,50 +299,64 @@ if ($Backend -eq "Dual") {
     Write-Warning "Dual mode builds Adreno OpenCL and Hexagon HTP. The HTP Ops package must be signed and trusted; Windows test-signing may be required. This script will not change BCD, Secure Boot, or certificate stores."
 }
 
-# A previous failed configure may have cached the compiler's long path under
-# Program Files. Remove only that stale build tree so CMake re-discovers clang
-# from the quote-free short-path entry prepended to PATH above.
-$BuildDirectory = Join-Path $SourceDirectory "build-windows"
+$BuildDirectoryName = "build-windows-nmake"
+$BuildDirectory = Join-Path $SourceDirectory $BuildDirectoryName
 $CMakeCache = Join-Path $BuildDirectory "CMakeCache.txt"
 if (Test-Path -LiteralPath $CMakeCache -PathType Leaf) {
-    $CachedCompilerEntries = Select-String -LiteralPath $CMakeCache -Pattern '^CMAKE_(C|CXX)_COMPILER:[^=]*='
-    $HasSpacedLlvmCompiler = $false
-    foreach ($CacheEntry in $CachedCompilerEntries) {
-        if ($CacheEntry.Line -match 'Program Files.*clang(?:\+\+)?\.exe') {
-            $HasSpacedLlvmCompiler = $true
-            break
-        }
-    }
-    if ($HasSpacedLlvmCompiler) {
-        Write-Warning "Removing the failed CMake build directory because it cached Clang under a path containing spaces."
+    $CachedGenerator = Select-String -LiteralPath $CMakeCache -Pattern '^CMAKE_GENERATOR:INTERNAL=' |
+        Select-Object -First 1
+    if (-not $CachedGenerator -or $CachedGenerator.Line -ne "CMAKE_GENERATOR:INTERNAL=NMake Makefiles") {
+        Write-Warning "Removing an existing build directory that was not configured with NMake Makefiles."
         Remove-Item -LiteralPath $BuildDirectory -Recurse -Force
     }
 }
 
-$BuildArguments = @(
-    $BuildScript,
-    "--target", "windows",
-    "--jobs", $Jobs.ToString()
+$CMakeArguments = @(
+    "--preset=arm64-windows-snapdragon-release",
+    "-G", "NMake Makefiles",
+    "-DCMAKE_MT:FILEPATH=$ShortManifestTool",
+    "-DCMAKE_RC_COMPILER:FILEPATH=$ShortResourceCompiler",
+    "-DGGML_HEXAGON_HTP_DEBUG=OFF",
+    "-DGGML_HEXAGON_STUB=OFF",
+    "-B", $BuildDirectoryName
 )
 if ($Backend -eq "OpenCL") {
-    $BuildArguments += "--opencl-only"
+    $CMakeArguments += @(
+        "-DGGML_HEXAGON=OFF",
+        "-DGGML_OPENCL=ON"
+    )
 }
 
-Write-Host "Building llama.cpp for native Snapdragon Windows ($Backend)..." -ForegroundColor Cyan
+$BuildJobs = [Math]::Max(1, [Math]::Min($Jobs, [Environment]::ProcessorCount))
+$InstallRoot = Join-Path $SourceDirectory "pkg-windows\llama.cpp"
+
+Write-Host ""
+Write-Host "Configuring llama.cpp for native Snapdragon Windows ($Backend) with NMake Makefiles..." -ForegroundColor Cyan
 Push-Location $SourceDirectory
 try {
-    Invoke-NativeCommand -FilePath $Python.Source -Arguments $BuildArguments
+    Invoke-NativeCommand -FilePath $CMake.Source -Arguments $CMakeArguments
+
+    Write-Host ""
+    Write-Host "Compiling llama.cpp with $BuildJobs parallel job(s)..." -ForegroundColor Cyan
+    Invoke-NativeCommand -FilePath $CMake.Source -Arguments @(
+        "--build", $BuildDirectoryName, "--parallel", $BuildJobs.ToString()
+    )
+
+    Write-Host ""
+    Write-Host "Installing the llama.cpp package..." -ForegroundColor Cyan
+    Invoke-NativeCommand -FilePath $CMake.Source -Arguments @(
+        "--install", $BuildDirectoryName, "--prefix", $InstallRoot
+    )
 }
 finally {
     Pop-Location
 }
 
-$InstallRoot = Join-Path $SourceDirectory "pkg-windows\llama.cpp"
 $Server = Get-ChildItem -LiteralPath $InstallRoot -Filter "llama-server.exe" -File -Recurse |
     Select-Object -First 1
 
 if (-not $Server) {
-    throw "Build completed, but llama-server.exe was not found under $InstallRoot."
+    throw "Build and install completed, but llama-server.exe was not found under $InstallRoot."
 }
 
 Write-Host ""
