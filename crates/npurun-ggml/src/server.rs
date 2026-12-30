@@ -386,7 +386,7 @@ mod tests {
         std::fs::write(&path, b"test").unwrap();
 
         let mut config = GgmlServerConfig::new("llama-server", path.clone());
-        config.device = Some("Qualcomm Adreno X1-85".to_string());
+        config.device = Some("GPUOpenCL".to_string());
         config.context_size = Some(4096);
         config.threads = Some(8);
         config.cache_type_k = Some("q8_0".to_string());
@@ -405,7 +405,7 @@ mod tests {
             pair[0] == "--model" && pair[1] == expected_model_path
         }));
         assert!(args.windows(2).any(|pair| {
-            pair[0] == "--device" && pair[1] == "Qualcomm Adreno X1-85"
+            pair[0] == "--device" && pair[1] == "GPUOpenCL"
         }));
         assert!(args.windows(2).any(|pair| pair[0] == "--ctx-size" && pair[1] == "4096"));
         assert!(args.windows(2).any(|pair| pair[0] == "--load-mode" && pair[1] == "mmap"));
