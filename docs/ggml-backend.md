@@ -28,7 +28,9 @@ That source snapshot includes a native Windows ARM64 Snapdragon preset with both
 
 ## Build the llama.cpp sidecar
 
-On a native Windows-on-Snapdragon machine, install the C++ prerequisites from the upstream Windows guide: Visual Studio ARM64 build tools, LLVM/Clang, CMake, Git, Python, **Ninja**, the Adreno OpenCL SDK and (for HTP) the Hexagon SDK. The pinned CMake preset uses Ninja as its build generator. Install it with:
+On a native Windows-on-Snapdragon machine, install the C++ prerequisites from the upstream Windows guide: **Visual Studio 2026 (18.x) with MSVC ARM64 standard/runtime libraries, a Windows SDK with ARM64 UM libraries and UCRT, and the Windows Driver Kit**, plus LLVM/Clang, CMake, Git, Python, **Ninja**, the Adreno OpenCL SDK and (for HTP) the Hexagon SDK. Clang is the compiler, but it still relies on the Visual Studio and Windows SDK libraries to link Windows executables. The pinned CMake preset uses Ninja as its build generator.
+
+In Visual Studio Installer, select the **Desktop development with C++** workload and make sure the latest MSVC ARM64/ARM64EC build tools, a Windows 11 SDK (including ARM64 libraries and UCRT), and the Windows Driver Kit are installed. The helper checks for Clang, LLD, Visual Studio 2026, the MSVC ARM64 runtime libraries, and the Windows SDK ARM64/UCRT libraries before cloning or configuring llama.cpp. If the check fails, use the exact missing-component message to repair the Visual Studio installation.
 
 ```powershell
 winget install --id Ninja-build.Ninja -e
