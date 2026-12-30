@@ -67,6 +67,15 @@ Open a new PowerShell window so the SDK environment variables are loaded, then r
 python .\third_party\llama.cpp\scripts\snapdragon\setup-sdk.py --hexagon --opencl
 ```
 
+If CMake's initial Clang compile succeeds but its link step still reports `The system cannot find the path specified`, run the isolated linker diagnostic from the same ARM64 Developer PowerShell session:
+
+```powershell
+git pull --ff-only
+.\scripts\diagnose-snapdragon-link.ps1
+```
+
+It compiles a trivial ARM64 object in a short temporary path, attempts the same LLD link used by CMake, and prints the resolved Clang/LLD/Windows SDK tools, ARM64 library lookup results, and verbose linker output. Share the complete output (especially the verbose linker invocation) before changing linker selection or SDK versions.
+
 The OpenCL-only build is the least disruptive first hardware check: it validates the Adreno SDK and does not require enabling Windows test-signing. After it builds, run the installed `llama-server.exe --list-devices` and check that the Adreno GPU is enumerated.
 
 The dual-backend build uses the standard Snapdragon preset (OpenCL + Hexagon):
