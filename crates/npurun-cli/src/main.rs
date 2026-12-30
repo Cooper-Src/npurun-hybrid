@@ -12,7 +12,7 @@ use npurun_core::{Engine, EngineConfig};
 #[derive(Parser)]
 #[command(
     name = "npurun",
-    about = "NPU-first local LLM runtime for Snapdragon X-series Windows-on-ARM laptops",
+    about = "Hybrid Snapdragon ARM64 local LLM runtime (Genie/QNN and GGUF/GGML)",
     version
 )]
 struct Cli {
@@ -63,6 +63,60 @@ enum Cmd {
     /// gate on SoC strings — npurun runs anywhere libGenie loads, including
     /// X Plus and X 10-core variants that other NPU runtimes refuse.
     ShowHardware,
+    /// List devices detected by the configured llama-server build.
+    GgufDevices {
+        /// Path or PATH-resolved name for llama-server.
+        #[arg(long, default_value = "llama-server")]
+        server_exe: PathBuf,
+    },
+    /// Serve a GGUF model through llama.cpp's OpenAI-compatible server.
+    GgufServe {
+        /// Path to the GGUF model file.
+        model: PathBuf,
+        /// Path or PATH-resolved name for llama-server.
+        #[arg(long, default_value = "llama-server")]
+        server_exe: PathBuf,
+        /// Bind host. Non-loopback binds require LLAMA_API_KEY in the environment.
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// Bind port.
+        #[arg(long, default_value_t = 11436)]
+        port: u16,
+        /// GPU layer count: -1 auto-fit, -2 all, or an explicit non-negative count.
+        #[arg(long, default_value_t = -1)]
+        gpu_layers: i32,
+        /// Optional comma-separated device names from gguf-devices.
+        #[arg(long)]
+        device: Option<String>,
+        /// CPU thread count.
+        #[arg(long)]
+        threads: Option<usize>,
+        /// Context window size.
+        #[arg(long)]
+        ctx_size: Option<u32>,
+        /// Logical batch size.
+        #[arg(long)]
+        batch_size: Option<u32>,
+        /// Physical micro-batch size.
+        #[arg(long)]
+        ubatch_size: Option<u32>,
+        /// Model load mode: auto, none, mmap, mlock, mmap+mlock, or dio.
+        #[arg(
+            long,
+            default_value = "mmap",
+            value_parser = ["auto", "none", "mmap", "mlock", "mmap+mlock", "dio"]
+        )]
+        load_mode: String,
+        /// Architecture-marked lazy tensor mode: off, auto, or on (requires mmap).
+        #[arg(long, default_value = "auto", value_parser = ["off", "auto", "on"])]
+        lazy_mode: String,
+        /// K-cache format (for example f16, q8_0, or q4_0).
+        #[arg(long)]
+        cache_type_k: Option<String>,
+        /// V-cache format (for example f16, q8_0, or q4_0).
+        #[arg(long)]
+        cache_type_v: Option<String>,
+    },
     /// Probe a running `npurun serve` and report what model it has loaded.
     /// Connects to GET /healthz on `--addr` (default 127.0.0.1:11435).
     Ps {
@@ -174,6 +228,44 @@ async fn main() -> Result<()> {
         }
         Cmd::Version => print_versions()?,
         Cmd::ShowHardware => show_hardware()?,
+        Cmd::GgufDevices { server_exe } => {
+            let devices = npurun_ggml::list_devices(server_exe).await?;
+            print!("{devices}");
+        }
+        Cmd::GgufServe {
+            model,
+            server_exe,
+            host,
+            port,
+            gpu_layers,
+            device,
+            threads,
+            ctx_size,
+            batch_size,
+            ubatch_size,
+            load_mode,
+            lazy_mode,
+            cache_type_k,
+            cache_type_v,
+        } => {
+            run_gguf_server(
+                model,
+                server_exe,
+                host,
+                port,
+                gpu_layers,
+                device,
+                threads,
+                ctx_size,
+                batch_size,
+                ubatch_size,
+                &load_mode,
+                &lazy_mode,
+                cache_type_k,
+                cache_type_v,
+            )
+            .await?;
+        }
         Cmd::Bench {
             model,
             prompt,
@@ -268,6 +360,82 @@ async fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Launch the GGUF/GGML server backend and keep it alive until it exits or Ctrl+C.
+#[allow(clippy::too_many_arguments)]
+async fn run_gguf_server(
+    model: PathBuf,
+    server_exe: PathBuf,
+    host: String,
+    port: u16,
+    gpu_layers: i32,
+    device: Option<String>,
+    threads: Option<usize>,
+    ctx_size: Option<u32>,
+    batch_size: Option<u32>,
+    ubatch_size: Option<u32>,
+    load_mode: &str,
+    lazy_mode: &str,
+    cache_type_k: Option<String>,
+    cache_type_v: Option<String>,
+) -> Result<()> {
+    use npurun_ggml::{GgmlServer, GgmlServerConfig, LazyMode, LoadMode};
+
+    let mut config = GgmlServerConfig::new(server_exe, model);
+    config.host = host;
+    config.port = port;
+    config.gpu_layers = gpu_layers;
+    config.device = device;
+    config.threads = threads;
+    config.context_size = ctx_size;
+    config.batch_size = batch_size;
+    config.micro_batch_size = ubatch_size;
+    config.load_mode = match load_mode {
+        "auto" => LoadMode::Auto,
+        "none" => LoadMode::None,
+        "mmap" => LoadMode::Mmap,
+        "mlock" => LoadMode::Mlock,
+        "mmap+mlock" => LoadMode::MmapMlock,
+        "dio" => LoadMode::DirectIo,
+        _ => return Err(anyhow!("unsupported load mode: {load_mode}")),
+    };
+    config.lazy_mode = match lazy_mode {
+        "off" => LazyMode::Off,
+        "auto" => LazyMode::Auto,
+        "on" => LazyMode::On,
+        _ => return Err(anyhow!("unsupported lazy mode: {lazy_mode}")),
+    };
+    config.cache_type_k = cache_type_k;
+    config.cache_type_v = cache_type_v;
+
+    let mut server = GgmlServer::start(config).await?;
+    println!("llama-server started (pid: {:?})", server.process_id());
+    println!("OpenAI-compatible API: {}/v1", server.base_url());
+    println!("Chat completions:      {}/v1/chat/completions", server.base_url());
+    println!("Press Ctrl+C to stop llama-server.");
+
+    let exit_status = tokio::select! {
+        result = server.wait() => Some(result?),
+        signal = tokio::signal::ctrl_c() => {
+            signal.context("waiting for Ctrl+C")?;
+            None
+        }
+    };
+
+    match exit_status {
+        Some(status) if !status.success() => {
+            Err(anyhow!("llama-server exited with status {status}"))
+        }
+        Some(_) => Ok(()),
+        None => {
+            let status = server.shutdown().await?;
+            if !status.success() {
+                eprintln!("llama-server stopped with status {status}");
+            }
+            Ok(())
+        }
+    }
 }
 
 /// Resolve a user-supplied model identifier to a model directory.

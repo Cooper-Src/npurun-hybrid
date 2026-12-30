@@ -1259,6 +1259,7 @@ dependencies = [
  "futures-util",
  "indicatif",
  "npurun-core",
+ "npurun-ggml",
  "npurun-registry",
  "npurun-server",
  "qnn",
@@ -1284,6 +1285,14 @@ dependencies = [
  "tokenizers",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "npurun-ggml"
+version = "0.1.0-rc.3"
+dependencies = [
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

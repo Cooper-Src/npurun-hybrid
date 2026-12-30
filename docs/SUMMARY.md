@@ -16,6 +16,7 @@
 
 # Hybrid development
 
+- [GGML / Snapdragon backend integration](ggml-backend.md)
 - [Hybrid architecture](hybrid-architecture.md)
 - [Hybrid roadmap](hybrid-roadmap.md)
 

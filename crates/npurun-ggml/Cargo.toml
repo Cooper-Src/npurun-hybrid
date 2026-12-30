@@ -1,0 +1,13 @@
+[package]
+name = "npurun-ggml"
+description = "llama.cpp/GGML process adapter for GGUF inference on Snapdragon devices"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+tokio = { workspace = true }

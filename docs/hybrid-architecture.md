@@ -2,7 +2,7 @@
 
 ## Project direction
 
-npurun-hybrid is a development fork of [bpbonker/npurun](https://github.com/bpbonker/npurun). The fork keeps the upstream Qualcomm Genie/QNN path and the existing CLI, model registry, and OpenAI/Ollama-compatible server. New work is aimed at a second, general-purpose inference path that can use the Adreno GPU and load GGUF models from disk without requiring the complete model file to be resident in application-owned RAM.
+npurun-hybrid is a development fork of [bpbonker/npurun](https://github.com/bpbonker/npurun). The fork keeps the upstream Qualcomm Genie/QNN path and the existing CLI, model registry, and OpenAI/Ollama-compatible server. New work is aimed at a second, general-purpose GGUF inference path using llama.cpp/GGML, with the goal of Adreno GPU execution and bounded disk-backed loading.
 
 The intended first target is the Snapdragon X Elite / X Plus family, including the Surface Laptop 7 configuration with Adreno X1-85 and Hexagon v73. Other Snapdragon generations and operating systems must be validated separately.
 
@@ -25,11 +25,11 @@ The intended first target is the Snapdragon X Elite / X Plus family, including t
                      Backend selection layer
                   /             |              \
                  /              |               \
-       Genie / QNN          GGUF backend       CPU fallback
-       (existing)           (new path)         (new path)
-          |                 /       \
-       Hexagon            Adreno     ARM CPU
-       HTP                OpenCL
+       Genie / QNN           GGUF backend
+       (existing)            (llama-server)
+          |              /       |       \
+       Hexagon         Adreno  Hexagon   ARM CPU
+       HTP             OpenCL    HTP     fallback
                              |
                     GGUF tensor/layer plan
                              |
@@ -46,11 +46,11 @@ The intended first target is the Snapdragon X Elite / X Plus family, including t
 | Backend | First intended platform | Role | Status |
 |---|---|---|---|
 | Genie / QNN | Windows ARM64 | Run Qualcomm-compiled QNN context bundles on Hexagon | Existing upstream path |
-| GGUF + llama.cpp | Windows ARM64 | General GGUF execution and Adreno OpenCL acceleration | Planned; not integrated yet |
-| GGUF + Hexagon | Linux / Android ARM64 | Investigate GGML Hexagon execution for compatible graphs | Research; Surface support unverified |
+| GGUF + llama.cpp | Windows ARM64 | External llama-server process; Adreno OpenCL and Hexagon HTP when built and installed | Rust process adapter and CLI implemented; device runtime not yet verified here |
+| GGUF + Hexagon | Linux / Android ARM64 | Investigate GGML Hexagon execution for compatible graphs | Separate platform investigation; not integrated |
 | ARM CPU | Windows / Linux ARM64 | Fallback and operators not supported by accelerators | Planned for GGUF path |
 
-The Adreno and Hexagon paths are not interchangeable. The Adreno OpenCL path can be approached through llama.cpp/GGML. The existing Windows NPU path uses Qualcomm Genie. A future Linux Hexagon integration is a separate backend experiment and must be gated by driver and runtime capability checks.
+The Adreno and Hexagon paths are not interchangeable. The current upstream llama.cpp Snapdragon Windows build can compile Adreno OpenCL and Hexagon HTP backends into the same sidecar, but each requires its own working driver/runtime and device enumeration. The original Genie backend remains independent. Windows HTP execution additionally depends on the signed HTP Ops package and driver policy; Adreno OpenCL does not require Windows test-signing. A future Linux Hexagon integration is a separate platform experiment.
 
 ## Memory model
 
@@ -78,7 +78,9 @@ The first host-side primitive is the **npurun-memory** crate:
 - Returning an **Arc byte buffer** pins a chunk. Eviction skips pinned chunks and fails explicitly if all resident chunks are in use.
 - **read_chunk_async** moves blocking positional I/O to Tokio's blocking pool.
 
-This is deliberately a storage primitive, not a claim that inference can already stream GGUF weights. A GGUF parser/layer planner and an inference backend must be connected before this can feed real model execution.
+This is deliberately a storage primitive, not a claim that inference can already stream GGUF weights. It is not yet connected to GGML's tensor loader. The first GGUF backend integration instead supervises llama-server and uses the loader features already present in llama.cpp.
+
+The current llama.cpp loader supports memory mapping and an architecture-marked lazy mode. Lazy mode reads selected tensor rows on demand and requires mmap; it does not mark every dense transformer matrix as lazy. Consequently, it is not a general guarantee that a dense GGUF larger than physical RAM can be decoded. The npurun-memory cache remains a separate foundation until a concrete GGML tensor loader can consume it safely.
 
 ### Planned prefetch pipeline
 
@@ -109,11 +111,12 @@ The first implementation should prefer explicit ranged reads and a bounded cache
 - [x] Added a portable Rust storage/cache crate with positional reads, bounded LRU residency, pinned chunks, and async blocking-pool entry point.
 - [x] Added a shared physical-memory ledger with per-target quotas and clone-safe RAII reservations.
 - [ ] GGUF metadata and tensor-range planner.
-- [ ] llama.cpp/GGML integration.
-- [ ] Adreno OpenCL device discovery and smoke test on Snapdragon X Elite.
-- [ ] Shared-memory budget and allocation ledger.
+- [x] Added a process-supervised llama-server adapter and GGUF CLI entry points.
+- [x] Added runtime device-listing through llama-server.
+- [ ] Build llama.cpp for Snapdragon Windows and run Adreno OpenCL device discovery on Snapdragon X Elite.
 - [ ] Layer prefetch pipeline connected to actual inference.
-- [ ] Hexagon backend investigation beyond Genie.
+- [ ] Verify the upstream GGML Hexagon HTP backend on Snapdragon X Windows; HTP Ops signing and driver policy must be validated separately.
+- [ ] Hexagon backend investigation beyond Genie on Linux/Android.
 - [ ] Hybrid placement and per-layer scheduling.
 - [ ] End-to-end larger-than-RAM benchmark.
 

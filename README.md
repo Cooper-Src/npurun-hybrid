@@ -1,14 +1,32 @@
 # npurun-hybrid
 
-**A hybrid local inference runtime for Snapdragon ARM64: Adreno GPU, Hexagon NPU, CPU, and bounded disk-backed model loading.**
+**A hybrid local inference runtime for Snapdragon ARM64, combining the inherited Genie NPU path with a GGUF/GGML sidecar and bounded memory primitives.**
 
 This repository is a development fork of [bpbonker/npurun](https://github.com/bpbonker/npurun). It preserves the upstream Rust CLI, model registry, HTTP APIs, and Qualcomm Genie/QNN backend while developing a separate GGUF execution path for Adreno GPU acceleration and larger-than-RAM model loading.
 
-> **Development status:** the upstream Genie/NPU path is inherited. The new npurun-memory crate currently provides a shared-memory budget ledger, bounded disk-backed chunk reads, and a pinned LRU cache. GGUF execution, Adreno integration, Hexagon graph scheduling, and end-to-end larger-than-RAM inference are **not implemented yet**. This fork does not claim those capabilities until they are built and verified on target hardware.
+> **Development status:** the upstream Genie/NPU path is inherited. The npurun-memory crate provides a shared-memory budget ledger and bounded disk-backed chunk reads. The npurun-ggml adapter can supervise a separately built llama-server for GGUF inference. Adreno/Hexagon execution on target hardware and end-to-end larger-than-RAM dense-weight streaming are not yet verified or implemented by this fork.
 
 The design target is a Snapdragon X Elite laptop with Adreno X1-85, Hexagon v73, and shared LPDDR memory. Other devices and operating systems require separate compatibility testing.
 
-See [Hybrid architecture](docs/hybrid-architecture.md) and [Hybrid roadmap](docs/hybrid-roadmap.md) for the new direction.
+See [GGML backend integration](docs/ggml-backend.md), [Hybrid architecture](docs/hybrid-architecture.md), and [Hybrid roadmap](docs/hybrid-roadmap.md) for the new direction.
+
+---
+
+## GGUF / Adreno / Hexagon path
+
+The GGUF path is experimental and uses a separately-built llama.cpp server:
+
+```powershell
+# List the backends exposed by your llama.cpp build.
+npurun gguf-devices
+
+# Launch a GGUF model using llama.cpp's selected devices.
+npurun gguf-serve "D:\Models\model.gguf" --gpu-layers -1 --load-mode mmap --lazy-mode auto
+```
+
+Build llama.cpp for Snapdragon Windows first. Its native Snapdragon target can enable Adreno OpenCL and Hexagon HTP; see [the GGML backend integration notes](docs/ggml-backend.md). If you bind outside loopback, set a non-empty `LLAMA_API_KEY` environment variable before starting the server. The wrapper refuses unauthenticated non-loopback binds.
+
+The `--lazy-mode` option uses llama.cpp's architecture-marked lazy tensor support. It does **not** turn every dense transformer weight into a streamed tensor, and it does not yet connect the `npurun-memory` chunk cache to GGML. Do not assume a model larger than physical RAM will run until that exact model/backend combination has been tested.
 
 ---
 

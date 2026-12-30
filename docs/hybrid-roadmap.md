@@ -21,16 +21,16 @@ This roadmap tracks work specific to npurun-hybrid. Upstream npurun functionalit
 - [ ] Add GGUF metadata inspection without loading tensor payloads.
 - [ ] Build a tensor-to-file-range index with checked offsets and alignment.
 - [ ] Report architecture, quantization, tensor sizes, context metadata, and estimated memory needs.
-- [ ] Integrate llama.cpp/GGML behind a separate backend adapter.
-- [ ] Build and run an Adreno OpenCL smoke test on Snapdragon X Elite Windows ARM64.
+- [x] Add a process-supervised llama-server adapter and GGUF CLI entry points.
+- [x] Add runtime device-listing through llama-server.
+- [ ] Build llama.cpp for Snapdragon Windows and run an Adreno OpenCL smoke test on Snapdragon X Elite Windows ARM64.
 - [ ] Keep the existing Genie path selectable and fully independent.
 
 **Exit criteria:** inspect a GGUF model and execute a small model through the Adreno path with explicit device and CPU-fallback reporting.
 
 ## Milestone 2 — Bounded residency and prefetch
 
-- [ ] Add a global physical-memory budget with a configurable safety reserve.
-- [ ] Add backend views/quotas without double-counting shared physical allocations.
+- [ ] Connect observed backend allocation and residency telemetry to the existing shared physical-memory budget.
 - [ ] Add tensor/layer chunk plans using GGUF tensor offsets.
 - [ ] Add bounded asynchronous prefetch and cancellation.
 - [ ] Pin input chunks until backend transfer/compute completion.
@@ -41,7 +41,7 @@ This roadmap tracks work specific to npurun-hybrid. Upstream npurun functionalit
 
 ## Milestone 3 — Larger-than-RAM inference
 
-- [ ] Connect the storage pipeline to a backend that supports incremental weight staging.
+- [ ] Connect the npurun-memory storage pipeline to a GGML tensor loader that supports incremental weight staging.
 - [ ] Verify the backend does not retain hidden full-model copies.
 - [ ] Add KV-cache memory controls and quantized KV formats where supported.
 - [ ] Add a model-size / RAM-fit estimator.
@@ -53,6 +53,7 @@ This roadmap tracks work specific to npurun-hybrid. Upstream npurun functionalit
 ## Milestone 4 — Hexagon and hybrid placement
 
 - [ ] Preserve Genie for Qualcomm-compiled Windows NPU bundles.
+- [ ] Validate the Windows GGML Hexagon HTP backend and its signing/driver requirements.
 - [ ] Investigate GGML Hexagon support on Linux/Android Snapdragon X platforms.
 - [ ] Validate current QAIRT/driver support on the user's actual Surface installation.
 - [ ] Define an operator capability matrix per device.

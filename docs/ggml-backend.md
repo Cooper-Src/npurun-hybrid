@@ -1,0 +1,107 @@
+# llama.cpp / GGML backend integration
+
+## Integration choice
+
+The first GGUF backend is a supervised external `llama-server` process, not a static C++ link into Rust. llama.cpp is a large CMake/C++ project with its own Qualcomm OpenCL and Hexagon SDK setup. Keeping it as a separately built executable avoids mixing its native toolchain and SDK requirements with the existing Rust/QNN workspace.
+
+The Rust adapter lives in `crates/npurun-ggml`:
+
+- constructs arguments without invoking a shell, so paths containing spaces remain one argument;
+- validates the model path and memory-related options;
+- starts llama-server with inherited diagnostic output and kill-on-drop semantics;
+- can stop and reap the process;
+- exposes `npurun gguf-devices`, which delegates to llama-server's device enumeration;
+- exposes `npurun gguf-serve`, which runs a GGUF model and presents llama-server's OpenAI-compatible API.
+
+This is a process integration. It does not copy llama.cpp tensors into the Rust `npurun-memory` cache, and does not merge llama-server's internal scheduler with Genie.
+
+## Current upstream llama.cpp capability snapshot
+
+The integration was checked against llama.cpp commit `e5a20b0c0a5a891c64dcd2b03514d39d8821fbe6` on 30 December 2026. Relevant upstream files:
+
+- [Snapdragon Windows build guide](https://github.com/ggml-org/llama.cpp/blob/e5a20b0c0a5a891c64dcd2b03514d39d8821fbe6/docs/backend/snapdragon/windows.md)
+- [Snapdragon build presets](https://github.com/ggml-org/llama.cpp/blob/e5a20b0c0a5a891c64dcd2b03514d39d8821fbe6/docs/backend/snapdragon/CMakeUserPresets.json)
+- [llama-server arguments](https://github.com/ggml-org/llama.cpp/blob/e5a20b0c0a5a891c64dcd2b03514d39d8821fbe6/tools/server/README.md)
+- [Model loader lazy-read implementation](https://github.com/ggml-org/llama.cpp/blob/e5a20b0c0a5a891c64dcd2b03514d39d8821fbe6/src/llama-model-loader.cpp)
+
+That source snapshot includes a native Windows ARM64 Snapdragon preset with both `GGML_OPENCL=ON` and `GGML_HEXAGON=ON`. The Windows guide documents OpenCL SDK 2.3.2 and Hexagon SDK 6.7.0.0 as the trimmed SDK package versions for its then-current build profile. Check the current upstream toolchain manifest before installing because SDK versions evolve.
+
+## Build the llama.cpp sidecar
+
+On a native Windows-on-Snapdragon machine, install the C++ prerequisites from the upstream Windows guide: Visual Studio ARM64 build tools, LLVM/Clang, CMake, Git, Python, the Adreno OpenCL SDK and (for HTP) the Hexagon SDK.
+
+Clone llama.cpp and build its Snapdragon Windows target:
+
+```powershell
+git clone https://github.com/ggml-org/llama.cpp third_party/llama.cpp
+cd third_party/llama.cpp
+
+# Review the SDK manifest and validate installed paths.
+python ggml\src\ggml-hexagon\toolchain.py show
+python ggml\src\ggml-hexagon\toolchain.py validate --target windows
+
+# Upstream build helper selects arm64-windows-snapdragon-release.
+python scripts\snapdragon\build.py --target windows --opencl-only
+```
+
+The OpenCL-only build is the least disruptive first hardware check: it validates the Adreno SDK and does not require enabling Windows test-signing. After it builds, run the installed `llama-server.exe --list-devices` and check that the Adreno GPU is enumerated.
+
+The dual-backend build uses the standard Snapdragon preset (OpenCL + Hexagon):
+
+```powershell
+python scripts\snapdragon\build.py --target windows
+```
+
+**Windows Hexagon warning:** upstream documents that HTP Ops libraries must be included in a signed catalog, and its Windows setup requires a trusted signing certificate plus Windows test-signing for the development driver path. The Adreno OpenCL backend does not require this. Test-signing changes Windows boot security state and may require Secure Boot changes; do not enable it merely to get the GPU path working. Follow the current upstream guide and understand the security implications before attempting HTP.
+
+Once the executable is built and installed, either put `llama-server.exe` on `PATH` or pass its full path to npurun.
+
+## Run it from npurun
+
+```powershell
+# Check which backends this particular llama-server build detects.
+npurun gguf-devices
+
+# Run a GGUF model with llama.cpp's automatic layer fitting.
+npurun gguf-serve "D:\Models\model.gguf" --gpu-layers -1 --load-mode mmap --lazy-mode auto
+
+# Or pick a device name exactly as printed by gguf-devices.
+npurun gguf-serve "D:\Models\model.gguf" --device "Qualcomm Adreno X1-85" --gpu-layers -1
+
+# Reduce KV-cache memory for long contexts when the model supports it.
+npurun gguf-serve "D:\Models\model.gguf" --cache-type-k q8_0 --cache-type-v q8_0 --ctx-size 8192
+```
+
+The GGUF API listens on `http://127.0.0.1:11436` by default. It is a llama-server API, not the existing Genie-backed `npurun serve` listener. It provides the OpenAI-compatible endpoints documented by llama.cpp.
+
+For non-loopback hosts, set a private API key in the parent process environment first:
+
+```powershell
+$env:LLAMA_API_KEY = "replace-with-a-long-random-secret"
+npurun gguf-serve "D:\Models\model.gguf" --host 0.0.0.0
+```
+
+The Rust adapter refuses a non-loopback bind if `LLAMA_API_KEY` is absent or empty. It inherits the environment so the secret is not placed in the child process argument list. Do not expose the listener to an untrusted network.
+
+## What mmap and lazy mode actually mean
+
+The upstream llama.cpp loader supports:
+
+- `--load-mode mmap`: map model file contents into the process address space instead of eagerly copying every tensor into separate heap buffers. Mapped pages are still subject to the OS memory manager and can contribute to physical memory pressure.
+- `--lazy-mode auto`: read on demand only for tensor types marked by the model architecture and above llama.cpp's automatic size threshold.
+- `--lazy-mode on`: enable on-demand row reads for all tensors marked by the model architecture. It still requires mmap.
+
+This is useful for architectures with specifically supported lazy tensors (for example marked embedding tables), but it is not an all-purpose streamed-weights implementation. Ordinary dense transformer matrices may still need to be resident or offloaded into backend buffers. Therefore, the first milestone is Adreno/HTP execution and memory measurement, not promising arbitrary dense models larger than RAM.
+
+## Validation checklist
+
+- [ ] Build OpenCL-only llama-server on native Windows ARM64.
+- [ ] Confirm `gguf-devices` reports Adreno X1-85.
+- [ ] Run a small GGUF model and confirm OpenCL backend logs show actual device execution.
+- [ ] Record GPU layer count, host memory, GPU buffer use, TTFT and decode tokens/sec.
+- [ ] Build the dual OpenCL + Hexagon configuration separately.
+- [ ] Verify HTP device registration, signed Ops package and actual HTP execution.
+- [ ] Compare Adreno-only, Hexagon-only and CPU-only on the same model, quantisation and context.
+- [ ] Measure peak resident memory for models both smaller and larger than available RAM.
+- [ ] Only then decide whether the GGML loader needs a custom connection to `npurun-memory`.
+

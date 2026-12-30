@@ -23,6 +23,7 @@ reqwest = { workspace = true }
 serde_json = { workspace = true }
 futures-util = { workspace = true }
 npurun-core = { path = "../npurun-core", features = ["genie"] }
+npurun-ggml = { path = "../npurun-ggml" }
 npurun-registry = { path = "../npurun-registry" }
 npurun-server = { path = "../npurun-server" }
 qnn = { path = "../qnn" }
