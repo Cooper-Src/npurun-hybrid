@@ -83,7 +83,7 @@ enum Cmd {
         #[arg(long, default_value_t = 11436)]
         port: u16,
         /// GPU layer count: -1 auto-fit, -2 all, or an explicit non-negative count.
-        #[arg(long, default_value_t = -1)]
+        #[arg(long, default_value_t = -1, allow_hyphen_values = true)]
         gpu_layers: i32,
         /// Optional comma-separated backend IDs from gguf-devices (the text before the colon).
         #[arg(long)]
@@ -1537,6 +1537,25 @@ fn prepend_qairt_paths(qairt: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gguf_gpu_layers_accepts_negative_sentinels() {
+        for (value, expected) in [("-1", -1), ("-2", -2)] {
+            let cli = Cli::try_parse_from([
+                "npurun",
+                "gguf-serve",
+                "model.gguf",
+                "--gpu-layers",
+                value,
+            ])
+            .expect("negative GPU-layer sentinel should parse");
+
+            match cli.cmd {
+                Cmd::GgufServe { gpu_layers, .. } => assert_eq!(gpu_layers, expected),
+                _ => panic!("expected gguf-serve command"),
+            }
+        }
+    }
 
     #[test]
     fn csv_field_passes_simple_strings_through() {
