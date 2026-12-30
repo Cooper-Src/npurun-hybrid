@@ -101,7 +101,7 @@ Write-Host ("Using quote-free LLVM compiler path: {0}" -f $ShortLlvmBin) -Foregr
 # CMake writes its own executable path into generated custom-command rules.
 # NMake executes those rules through cmd.exe, so a CMake install under
 # "Program Files" can hit the same nested-quote failure as Clang did earlier.
-$ShortCMake = Get-ShortPath -Path $ShortCMake
+$ShortCMake = Get-ShortPath -Path $CMake.Source
 if (-not (Test-Path -LiteralPath $ShortCMake -PathType Leaf)) {
     throw "The short path for CMake does not resolve to an executable: $ShortCMake"
 }
