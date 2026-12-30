@@ -59,6 +59,37 @@ if (-not $Clang) {
     throw "Clang was not found on PATH. Install the LLVM/Clang package and reopen PowerShell."
 }
 $LlvmBin = Split-Path -Parent $Clang.Source
+
+# Ninja emits CMake compiler invocations through cmd.exe /C. On Windows,
+# quoted executable paths can break the nested cmd.exe quoting used by Ninja.
+# The diagnostic confirms that the same link succeeds when the compiler path
+# has no spaces and is passed without quotes. Prefer the compiler's 8.3 path.
+if (-not ("NpurunBuildShortPathNative" -as [type])) {
+    Add-Type -TypeDefinition @'
+using System.Text;
+using System.Runtime.InteropServices;
+public static class NpurunBuildShortPathNative {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern uint GetShortPathName(string longPath, StringBuilder shortPath, uint bufferLength);
+}
+'@
+}
+$ShortPathBuffer = New-Object System.Text.StringBuilder 32768
+$ShortPathLength = [NpurunBuildShortPathNative]::GetShortPathName($LlvmBin, $ShortPathBuffer, [uint32]$ShortPathBuffer.Capacity)
+if ($ShortPathLength -eq 0 -or $ShortPathLength -ge $ShortPathBuffer.Capacity) {
+    throw "Could not obtain a Windows short path for LLVM at '$LlvmBin'. Move/reinstall LLVM to a path without spaces, such as C:\LLVM, then rerun this helper."
+}
+$ShortLlvmBin = $ShortPathBuffer.ToString()
+if ($ShortLlvmBin -match '\s') {
+    throw "The Windows short path for LLVM still contains spaces ('$ShortLlvmBin'). Move/reinstall LLVM to a path without spaces, such as C:\LLVM, then rerun this helper."
+}
+if (-not (Test-Path -LiteralPath (Join-Path $ShortLlvmBin "clang.exe") -PathType Leaf) -or
+    -not (Test-Path -LiteralPath (Join-Path $ShortLlvmBin "clang++.exe") -PathType Leaf)) {
+    throw "The LLVM short path '$ShortLlvmBin' does not expose both clang.exe and clang++.exe."
+}
+$env:PATH = "$ShortLlvmBin;$env:PATH"
+Write-Host ("Using quote-free LLVM compiler path for CMake/Ninja: {0}" -f $ShortLlvmBin) -ForegroundColor Green
+
 $LldLink = Join-Path $LlvmBin "lld-link.exe"
 if (-not (Test-Path -LiteralPath $LldLink -PathType Leaf)) {
     $LldCommand = Get-Command lld-link -ErrorAction SilentlyContinue
@@ -241,6 +272,26 @@ if ($Backend -eq "Dual") {
     }
 
     Write-Warning "Dual mode builds Adreno OpenCL and Hexagon HTP. The HTP Ops package must be signed and trusted; Windows test-signing may be required. This script will not change BCD, Secure Boot, or certificate stores."
+}
+
+# A previous failed configure may have cached the compiler's long path under
+# Program Files. Remove only that stale build tree so CMake re-discovers clang
+# from the quote-free short-path entry prepended to PATH above.
+$BuildDirectory = Join-Path $SourceDirectory "build-windows"
+$CMakeCache = Join-Path $BuildDirectory "CMakeCache.txt"
+if (Test-Path -LiteralPath $CMakeCache -PathType Leaf) {
+    $CachedCompilerEntries = Select-String -LiteralPath $CMakeCache -Pattern '^CMAKE_(C|CXX)_COMPILER:[^=]*='
+    $HasSpacedLlvmCompiler = $false
+    foreach ($CacheEntry in $CachedCompilerEntries) {
+        if ($CacheEntry.Line -match 'Program Files.*clang(?:\+\+)?\.exe') {
+            $HasSpacedLlvmCompiler = $true
+            break
+        }
+    }
+    if ($HasSpacedLlvmCompiler) {
+        Write-Warning "Removing the failed CMake build directory because it cached Clang under a path containing spaces."
+        Remove-Item -LiteralPath $BuildDirectory -Recurse -Force
+    }
 }
 
 $BuildArguments = @(
