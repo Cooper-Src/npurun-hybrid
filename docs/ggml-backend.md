@@ -107,11 +107,17 @@ npurun gguf-serve "D:\Models\model.gguf" --gpu-layers -1 --load-mode mmap --lazy
 # Example: GPUOpenCL: Qualcomm(R) Adreno(TM) X1-85 GPU
 npurun gguf-serve "D:\Models\model.gguf" --device GPUOpenCL --gpu-layers -1
 
+# Disable template-level chain-of-thought for models that otherwise
+# spend the entire output budget in the reasoning channel.
+npurun gguf-serve "D:\Models\model.gguf" --device GPUOpenCL --gpu-layers -1 --reasoning off
+
 # Reduce KV-cache memory for long contexts when the model supports it.
 npurun gguf-serve "D:\Models\model.gguf" --cache-type-k q8_0 --cache-type-v q8_0 --ctx-size 8192
 ```
 
 The `--device` value is the backend ID on the left side of the colon in `npurun gguf-devices` output (for this build, `GPUOpenCL`). The text after the colon is the device description and is not accepted as the backend ID. With a single Adreno device, `GPUOpenCL` selects that device explicitly.
+
+The `--reasoning` option accepts `auto` (default), `on`, or `off` and is passed through to llama.cpp. Some chat templates default to extended reasoning; on those models, a short output budget can be consumed entirely by reasoning, leaving `message.content` empty. Use `--reasoning off` when you want a direct answer, or keep `auto` for models where reasoning is desired.
 
 The GGUF API listens on `http://127.0.0.1:11436` by default. It is a llama-server API, not the existing Genie-backed `npurun serve` listener. It provides the OpenAI-compatible endpoints documented by llama.cpp.
 
