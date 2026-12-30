@@ -362,7 +362,6 @@ $BuildJobs = [Math]::Max(1, [Math]::Min($Jobs, [Environment]::ProcessorCount))
 $InstallRoot = Join-Path $SourceDirectory "pkg-windows\llama.cpp"
 
 if ($Jom) {
-    $CMakeArguments += "-DCMAKE_MAKE_PROGRAM:FILEPATH=$($Jom.Source)"
     Write-Host ("Parallel build enabled through JOM ({0} jobs)." -f $BuildJobs) -ForegroundColor Green
 }
 else {
