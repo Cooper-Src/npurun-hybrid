@@ -85,7 +85,7 @@ enum Cmd {
         /// GPU layer count: -1 auto-fit, -2 all, or an explicit non-negative count.
         #[arg(long, default_value_t = -1)]
         gpu_layers: i32,
-        /// Optional comma-separated device names from gguf-devices.
+        /// Optional comma-separated backend IDs from gguf-devices (the text before the colon).
         #[arg(long)]
         device: Option<String>,
         /// CPU thread count.
