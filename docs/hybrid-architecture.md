@@ -66,6 +66,8 @@ The system has one physical shared LPDDR budget plus backend-specific constraint
 
 Backend quotas are limits inside the same physical pool, not separate pools of RAM. If a physical allocation is imported by multiple devices, the ledger must account for its physical bytes once and separately track each backend's access/reference state.
 
+The first implementation of this rule is MemoryBudget in npurun-memory. A reservation consumes physical capacity once and attaches to one target. Attaching the same reservation to Adreno or Hexagon adds that target's quota usage without increasing physical usage. The reservation is released when its final cloned handle is dropped. This is host-side accounting only: it does not allocate accelerator memory or prove that a backend imported the same physical pages without copying.
+
 ## Disk-backed loading
 
 The first host-side primitive is the **npurun-memory** crate:
@@ -105,6 +107,7 @@ The first implementation should prefer explicit ranged reads and a bounded cache
 
 - [x] Forked from npurun and upstream Genie implementation retained.
 - [x] Added a portable Rust storage/cache crate with positional reads, bounded LRU residency, pinned chunks, and async blocking-pool entry point.
+- [x] Added a shared physical-memory ledger with per-target quotas and clone-safe RAII reservations.
 - [ ] GGUF metadata and tensor-range planner.
 - [ ] llama.cpp/GGML integration.
 - [ ] Adreno OpenCL device discovery and smoke test on Snapdragon X Elite.

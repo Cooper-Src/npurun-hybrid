@@ -10,6 +10,7 @@ This roadmap tracks work specific to npurun-hybrid. Upstream npurun functionalit
 - [x] Add npurun-memory with checked positional reads.
 - [x] Add byte-bounded LRU chunk cache with pinned-buffer semantics.
 - [x] Add synchronous and Tokio blocking-pool chunk-read APIs.
+- [x] Add a shared physical-memory ledger with safety reserve, per-target quotas, and RAII allocation handles.
 - [ ] Run formatting, clippy, and tests on Windows x64 and Windows ARM64.
 - [ ] Add a small-file and multi-gigabyte sparse-file benchmark.
 

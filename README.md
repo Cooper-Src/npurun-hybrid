@@ -4,7 +4,7 @@
 
 This repository is a development fork of [bpbonker/npurun](https://github.com/bpbonker/npurun). It preserves the upstream Rust CLI, model registry, HTTP APIs, and Qualcomm Genie/QNN backend while developing a separate GGUF execution path for Adreno GPU acceleration and larger-than-RAM model loading.
 
-> **Development status:** the upstream Genie/NPU path is inherited. The new npurun-memory crate currently provides bounded disk-backed chunk reads and a pinned LRU cache. GGUF execution, Adreno integration, Hexagon graph scheduling, and end-to-end larger-than-RAM inference are **not implemented yet**. This fork does not claim those capabilities until they are built and verified on target hardware.
+> **Development status:** the upstream Genie/NPU path is inherited. The new npurun-memory crate currently provides a shared-memory budget ledger, bounded disk-backed chunk reads, and a pinned LRU cache. GGUF execution, Adreno integration, Hexagon graph scheduling, and end-to-end larger-than-RAM inference are **not implemented yet**. This fork does not claim those capabilities until they are built and verified on target hardware.
 
 The design target is a Snapdragon X Elite laptop with Adreno X1-85, Hexagon v73, and shared LPDDR memory. Other devices and operating systems require separate compatibility testing.
 
