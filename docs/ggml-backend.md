@@ -94,6 +94,22 @@ The dual-backend build uses the standard Snapdragon preset (OpenCL + Hexagon):
 
 Once the executable is built and installed, either put `llama-server.exe` on `PATH` or pass its full path to npurun. The helper prints the installed executable path when it succeeds.
 
+## Build a GGUF-only npurun CLI (no QNN SDK)
+
+The standard CLI build enables the inherited Genie backend by default. That path needs a real QAIRT installation in `QNN_SDK_ROOT`; the stub bindings emitted without the SDK are intentionally not usable by the Genie wrapper.
+
+For a GGUF/Adreno-only executable, disable default features. The resulting CLI retains `gguf-devices` and `gguf-serve`, while the Genie commands report that Genie support was not compiled in:
+
+```powershell
+cargo build --release -p npurun-cli --no-default-features
+```
+
+To build the combined Genie + GGUF CLI when QAIRT is installed:
+
+```powershell
+cargo build --release -p npurun-cli --features genie
+```
+
 ## Run it from npurun
 
 ```powershell
