@@ -424,7 +424,10 @@ async fn run_gguf_server(
     let mut server = GgmlServer::start(config).await?;
     println!("llama-server started (pid: {:?})", server.process_id());
     println!("OpenAI-compatible API: {}/v1", server.base_url());
-    println!("Chat completions:      {}/v1/chat/completions", server.base_url());
+    println!(
+        "Chat completions:      {}/v1/chat/completions",
+        server.base_url()
+    );
     println!("Press Ctrl+C to stop llama-server.");
 
     let exit_status = tokio::select! {
@@ -1156,11 +1159,8 @@ fn bench_model(
             tps_samples[idx.min(tps_samples.len() - 1)]
         };
         let mean: f64 = tps_samples.iter().sum::<f64>() / tps_samples.len() as f64;
-        let variance: f64 = tps_samples
-            .iter()
-            .map(|x| (x - mean).powi(2))
-            .sum::<f64>()
-            / tps_samples.len() as f64;
+        let variance: f64 =
+            tps_samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / tps_samples.len() as f64;
         let stdev = variance.sqrt();
         let half = warm.len() / 2;
         let first_half_tps = if half > 0 {
@@ -1170,7 +1170,11 @@ fn bench_model(
                 .take(half)
                 .map(|r| r.gen_time.as_secs_f64())
                 .sum();
-            if secs > 0.0 { toks as f64 / secs } else { 0.0 }
+            if secs > 0.0 {
+                toks as f64 / secs
+            } else {
+                0.0
+            }
         } else {
             0.0
         };
@@ -1181,7 +1185,11 @@ fn bench_model(
                 .skip(half)
                 .map(|r| r.gen_time.as_secs_f64())
                 .sum();
-            if secs > 0.0 { toks as f64 / secs } else { 0.0 }
+            if secs > 0.0 {
+                toks as f64 / secs
+            } else {
+                0.0
+            }
         } else {
             0.0
         };
