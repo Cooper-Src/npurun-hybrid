@@ -103,12 +103,15 @@ npurun gguf-devices
 # Run a GGUF model with llama.cpp's automatic layer fitting.
 npurun gguf-serve "D:\Models\model.gguf" --gpu-layers -1 --load-mode mmap --lazy-mode auto
 
-# Or pick a device name exactly as printed by gguf-devices.
-npurun gguf-serve "D:\Models\model.gguf" --device "Qualcomm Adreno X1-85" --gpu-layers -1
+# The backend ID is the text before the colon in gguf-devices output.
+# Example: GPUOpenCL: Qualcomm(R) Adreno(TM) X1-85 GPU
+npurun gguf-serve "D:\Models\model.gguf" --device GPUOpenCL --gpu-layers -1
 
 # Reduce KV-cache memory for long contexts when the model supports it.
 npurun gguf-serve "D:\Models\model.gguf" --cache-type-k q8_0 --cache-type-v q8_0 --ctx-size 8192
 ```
+
+The `--device` value is the backend ID on the left side of the colon in `npurun gguf-devices` output (for this build, `GPUOpenCL`). The text after the colon is the device description and is not accepted as the backend ID. With a single Adreno device, `GPUOpenCL` selects that device explicitly.
 
 The GGUF API listens on `http://127.0.0.1:11436` by default. It is a llama-server API, not the existing Genie-backed `npurun serve` listener. It provides the OpenAI-compatible endpoints documented by llama.cpp.
 
@@ -134,7 +137,7 @@ This is useful for architectures with specifically supported lazy tensors (for e
 ## Validation checklist
 
 - [ ] Build OpenCL-only llama-server on native Windows ARM64.
-- [ ] Confirm `gguf-devices` reports Adreno X1-85.
+- [x] Confirm `llama-server --list-devices` reports `GPUOpenCL` / Adreno X1-85 on the Snapdragon X test machine.
 - [ ] Run a small GGUF model and confirm OpenCL backend logs show actual device execution.
 - [ ] Record GPU layer count, host memory, GPU buffer use, TTFT and decode tokens/sec.
 - [ ] Build the dual OpenCL + Hexagon configuration separately.
