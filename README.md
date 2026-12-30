@@ -4,7 +4,7 @@
 
 This repository is a development fork of [bpbonker/npurun](https://github.com/bpbonker/npurun). It preserves the upstream Rust CLI, model registry, HTTP APIs, and Qualcomm Genie/QNN backend while developing a separate GGUF execution path for Adreno GPU acceleration and larger-than-RAM model loading.
 
-> **Development status:** the upstream Genie/NPU path is inherited. The npurun-memory crate provides a shared-memory budget ledger and bounded disk-backed chunk reads. The npurun-ggml adapter can supervise a separately built llama-server for GGUF inference. Adreno/Hexagon execution on target hardware and end-to-end larger-than-RAM dense-weight streaming are not yet verified or implemented by this fork.
+> **Development status:** the upstream Genie/NPU path is inherited. The npurun-memory crate provides a shared-memory budget ledger and bounded disk-backed chunk reads. The npurun-ggml adapter can supervise a separately built llama-server for GGUF inference. On the current Snapdragon X test machine, the OpenCL build enumerates the Adreno X1-85; actual GGUF inference, Hexagon/HTP execution, and end-to-end larger-than-RAM dense-weight streaming remain unverified.
 
 The design target is a Snapdragon X Elite laptop with Adreno X1-85, Hexagon v73, and shared LPDDR memory. Other devices and operating systems require separate compatibility testing.
 
@@ -21,7 +21,7 @@ The GGUF path is experimental and uses a separately-built llama.cpp server:
 npurun gguf-devices
 
 # Launch a GGUF model using llama.cpp's selected devices.
-npurun gguf-serve "D:\Models\model.gguf" --gpu-layers -1 --load-mode mmap --lazy-mode auto
+npurun gguf-serve "D:\Models\model.gguf" --device GPUOpenCL --gpu-layers -1 --load-mode mmap --lazy-mode auto
 ```
 
 Build llama.cpp for Snapdragon Windows using the pinned helper described in [GGML backend integration](docs/ggml-backend.md). The upstream Snapdragon preset supports Adreno OpenCL and Hexagon HTP; see the integration notes for SDK and Windows driver requirements. If you bind outside loopback, set a non-empty `LLAMA_API_KEY` environment variable before starting the server. The wrapper refuses unauthenticated non-loopback binds.
