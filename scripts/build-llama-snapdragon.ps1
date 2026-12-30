@@ -52,6 +52,76 @@ if (-not $Ninja) {
 }
 Invoke-NativeCommand -FilePath $Ninja.Source -Arguments @("--version")
 
+# Clang is the compiler, but the Windows ARM64 link still depends on the
+# MSVC runtime and Windows SDK libraries supplied by Visual Studio.
+$Clang = Get-Command clang -ErrorAction SilentlyContinue
+if (-not $Clang) {
+    throw "Clang was not found on PATH. Install the LLVM/Clang package and reopen PowerShell."
+}
+$LlvmBin = Split-Path -Parent $Clang.Source
+$LldLink = Join-Path $LlvmBin "lld-link.exe"
+if (-not (Test-Path -LiteralPath $LldLink -PathType Leaf)) {
+    $LldCommand = Get-Command lld-link -ErrorAction SilentlyContinue
+    if (-not $LldCommand) {
+        throw "lld-link.exe was not found beside clang.exe or on PATH. Repair the LLVM installation and ensure the LLVM linker tools are installed."
+    }
+}
+
+$VsWhere = Join-Path \${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+if (-not (Test-Path -LiteralPath $VsWhere -PathType Leaf)) {
+    throw "Visual Studio 2026 is required for the native Windows ARM64 link. Install Visual Studio 2026 (Community or Pro) with Desktop development with C++, MSVC ARM64 libraries, the Windows SDK/UCRT and Windows Driver Kit, then rerun this script."
+}
+
+$VsInstall = (& $VsWhere -latest -products * -property installationPath | Select-Object -First 1)
+$VsVersionText = (& $VsWhere -latest -products * -property installationVersion | Select-Object -First 1)
+if ([string]::IsNullOrWhiteSpace($VsInstall) -or [string]::IsNullOrWhiteSpace($VsVersionText)) {
+    throw "Visual Studio was not found by vswhere. Install Visual Studio 2026 with the C++ ARM64 components required by llama.cpp."
+}
+try {
+    $VsVersion = [version]$VsVersionText
+}
+catch {
+    throw "Could not parse the Visual Studio installation version '$VsVersionText'."
+}
+if ($VsVersion.Major -lt 18) {
+    throw "The pinned Snapdragon build requires Visual Studio 2026 (18.x) or newer; detected $VsVersionText at $VsInstall. Update Visual Studio and install its ARM64 C++ components."
+}
+
+$MsvcLibRoot = Join-Path $VsInstall "VC\Tools\MSVC"
+$MsvcArm64LibsFound = $false
+if (Test-Path -LiteralPath $MsvcLibRoot -PathType Container) {
+    $MsvcVersions = Get-ChildItem -LiteralPath $MsvcLibRoot -Directory -ErrorAction SilentlyContinue
+    foreach ($MsvcVersion in $MsvcVersions) {
+        $Arm64LibDir = Join-Path $MsvcVersion.FullName "lib\arm64"
+        if ((Test-Path -LiteralPath (Join-Path $Arm64LibDir "vcruntime.lib") -PathType Leaf) -and
+            (Test-Path -LiteralPath (Join-Path $Arm64LibDir "libcmt.lib") -PathType Leaf)) {
+            $MsvcArm64LibsFound = $true
+            break
+        }
+    }
+}
+if (-not $MsvcArm64LibsFound) {
+    throw "Visual Studio was found, but its MSVC ARM64 runtime libraries are missing. In Visual Studio Installer, modify the VS 2026 installation and add the latest MSVC ARM64/ARM64EC build tools."
+}
+
+$WindowsKitLibRoot = Join-Path \${env:ProgramFiles(x86)} "Windows Kits\10\Lib"
+$WindowsKitArm64LibsFound = $false
+if (Test-Path -LiteralPath $WindowsKitLibRoot -PathType Container) {
+    $WindowsKitVersions = Get-ChildItem -LiteralPath $WindowsKitLibRoot -Directory -ErrorAction SilentlyContinue
+    foreach ($WindowsKitVersion in $WindowsKitVersions) {
+        $KitUmArm64 = Join-Path $WindowsKitVersion.FullName "um\arm64\kernel32.lib"
+        $KitUcrtArm64 = Join-Path $WindowsKitVersion.FullName "ucrt\arm64\ucrt.lib"
+        if ((Test-Path -LiteralPath $KitUmArm64 -PathType Leaf) -and
+            (Test-Path -LiteralPath $KitUcrtArm64 -PathType Leaf)) {
+            $WindowsKitArm64LibsFound = $true
+            break
+        }
+    }
+}
+if (-not $WindowsKitArm64LibsFound) {
+    throw "The Windows SDK ARM64 libraries or UCRT are missing. In Visual Studio Installer, add a Windows 11 SDK that includes ARM64 UM libraries and UCRT. The expected files are um\arm64\kernel32.lib and ucrt\arm64\ucrt.lib under Windows Kits\10\Lib."
+}
+
 if (-not (Test-Path -LiteralPath $SourceDirectory -PathType Container)) {
     New-Item -ItemType Directory -Path $ParentDirectory -Force | Out-Null
     Write-Host "Cloning llama.cpp into $SourceDirectory" -ForegroundColor Cyan
