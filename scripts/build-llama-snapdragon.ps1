@@ -61,32 +61,6 @@ elseif (-not (Test-Path -LiteralPath (Join-Path $SourceDirectory ".git"))) {
     throw "SourceDirectory exists but is not a Git checkout: $SourceDirectory"
 }
 
-if ($Backend -eq "OpenCL" -or $Backend -eq "Dual") {
-    if ([string]::IsNullOrWhiteSpace($env:OPENCL_SDK_ROOT) -or
-        -not (Test-Path -LiteralPath $env:OPENCL_SDK_ROOT -PathType Container)) {
-        throw ("OPENCL_SDK_ROOT is not set. Run python `"{0}\scripts\snapdragon\setup-sdk.py`" --opencl, then open a new PowerShell window." -f $SourceDirectory)
-    }
-}
-
-if ($Backend -eq "Dual") {
-    $requiredHexagonPaths = @(
-        @{ Name = "HEXAGON_SDK_ROOT"; Value = $env:HEXAGON_SDK_ROOT; Kind = "Directory" },
-        @{ Name = "HEXAGON_TOOLS_ROOT"; Value = $env:HEXAGON_TOOLS_ROOT; Kind = "Directory" },
-        @{ Name = "HEXAGON_HTP_CERT"; Value = $env:HEXAGON_HTP_CERT; Kind = "File" },
-        @{ Name = "WINDOWS_SDK_BIN"; Value = $env:WINDOWS_SDK_BIN; Kind = "Directory" }
-    )
-
-    foreach ($entry in $requiredHexagonPaths) {
-        $pathType = if ($entry.Kind -eq "File") { "Leaf" } else { "Container" }
-        if ([string]::IsNullOrWhiteSpace($entry.Value) -or
-            -not (Test-Path -LiteralPath $entry.Value -PathType $pathType)) {
-            throw "$($entry.Name) is missing or invalid. Follow the upstream Snapdragon Windows guide before selecting -Backend Dual."
-        }
-    }
-
-    Write-Warning "Dual mode builds Adreno OpenCL and Hexagon HTP. The HTP Ops package must be signed and trusted; Windows test-signing may be required. This script will not change BCD, Secure Boot, or certificate stores."
-}
-
 $Origin = & $Git.Source -C $SourceDirectory remote get-url origin
 if ($LASTEXITCODE -ne 0) {
     throw "Could not read the origin URL from $SourceDirectory."
@@ -118,6 +92,33 @@ Invoke-NativeCommand -FilePath $Git.Source -Arguments @(
 $BuildScript = Join-Path $SourceDirectory "scripts\snapdragon\build.py"
 if (-not (Test-Path -LiteralPath $BuildScript -PathType Leaf)) {
     throw "The pinned llama.cpp checkout does not contain scripts\snapdragon\build.py."
+}
+
+
+if ($Backend -eq "OpenCL" -or $Backend -eq "Dual") {
+    if ([string]::IsNullOrWhiteSpace($env:OPENCL_SDK_ROOT) -or
+        -not (Test-Path -LiteralPath $env:OPENCL_SDK_ROOT -PathType Container)) {
+        throw ("OPENCL_SDK_ROOT is not set. Run python `"{0}\scripts\snapdragon\setup-sdk.py`" --opencl, then open a new PowerShell window." -f $SourceDirectory)
+    }
+}
+
+if ($Backend -eq "Dual") {
+    $requiredHexagonPaths = @(
+        @{ Name = "HEXAGON_SDK_ROOT"; Value = $env:HEXAGON_SDK_ROOT; Kind = "Directory" },
+        @{ Name = "HEXAGON_TOOLS_ROOT"; Value = $env:HEXAGON_TOOLS_ROOT; Kind = "Directory" },
+        @{ Name = "HEXAGON_HTP_CERT"; Value = $env:HEXAGON_HTP_CERT; Kind = "File" },
+        @{ Name = "WINDOWS_SDK_BIN"; Value = $env:WINDOWS_SDK_BIN; Kind = "Directory" }
+    )
+
+    foreach ($entry in $requiredHexagonPaths) {
+        $pathType = if ($entry.Kind -eq "File") { "Leaf" } else { "Container" }
+        if ([string]::IsNullOrWhiteSpace($entry.Value) -or
+            -not (Test-Path -LiteralPath $entry.Value -PathType $pathType)) {
+            throw "$($entry.Name) is missing or invalid. Follow the upstream Snapdragon Windows guide before selecting -Backend Dual."
+        }
+    }
+
+    Write-Warning "Dual mode builds Adreno OpenCL and Hexagon HTP. The HTP Ops package must be signed and trusted; Windows test-signing may be required. This script will not change BCD, Secure Boot, or certificate stores."
 }
 
 $BuildArguments = @(
