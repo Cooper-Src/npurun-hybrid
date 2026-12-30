@@ -39,6 +39,16 @@ ninja --version
 
 Close and reopen PowerShell after installation so Ninja is available on `PATH`. The build helper now checks for Ninja before starting CMake and prints this installation command when it is missing.
 
+The build must also run inside the Visual Studio ARM64 developer environment. From a normal PowerShell window, initialize it with the Visual Studio launcher (the helper will stop with this command if the environment is not active):
+
+```powershell
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs = & $vswhere -latest -products * -property installationPath
+& "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch arm64 -SkipAutomaticLocation
+```
+
+Keep using that same PowerShell window. Verify that `$env:VSCMD_ARG_TGT_ARCH` is `arm64`, `$env:LIB` and `$env:INCLUDE` are populated, and `Get-Command mt.exe` succeeds. The manifest tool is part of the Windows SDK toolchain; without it, CMake/Ninja can fail at the final compiler test with a generic "The system cannot find the path specified" message. The helper now checks for this environment before configuring CMake.
+
 From the npurun-hybrid repository root, use the pinned build helper:
 
 ```powershell
