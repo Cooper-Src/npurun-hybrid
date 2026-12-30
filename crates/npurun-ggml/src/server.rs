@@ -255,7 +255,11 @@ impl GgmlServerConfig {
                 "batch sizes must be greater than zero".to_string(),
             ));
         }
-        if self.device.as_deref().is_some_and(|value| value.trim().is_empty()) {
+        if self
+            .device
+            .as_deref()
+            .is_some_and(|value| value.trim().is_empty())
+        {
             return Err(GgmlError::InvalidConfiguration(
                 "device must not be empty when specified".to_string(),
             ));
@@ -428,16 +432,24 @@ mod tests {
             .collect::<Vec<_>>();
 
         let expected_model_path = path.to_string_lossy().into_owned();
-        assert!(args.windows(2).any(|pair| {
-            pair[0] == "--model" && pair[1] == expected_model_path
-        }));
-        assert!(args.windows(2).any(|pair| {
-            pair[0] == "--device" && pair[1] == "GPUOpenCL"
-        }));
-        assert!(args.windows(2).any(|pair| pair[0] == "--ctx-size" && pair[1] == "4096"));
-        assert!(args.windows(2).any(|pair| pair[0] == "--load-mode" && pair[1] == "mmap"));
-        assert!(args.windows(2).any(|pair| pair[0] == "--lazy-mode" && pair[1] == "on"));
-        assert!(args.windows(2).any(|pair| pair[0] == "--reasoning" && pair[1] == "off"));
+        assert!(args
+            .windows(2)
+            .any(|pair| { pair[0] == "--model" && pair[1] == expected_model_path }));
+        assert!(args
+            .windows(2)
+            .any(|pair| { pair[0] == "--device" && pair[1] == "GPUOpenCL" }));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair[0] == "--ctx-size" && pair[1] == "4096"));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair[0] == "--load-mode" && pair[1] == "mmap"));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair[0] == "--lazy-mode" && pair[1] == "on"));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair[0] == "--reasoning" && pair[1] == "off"));
         std::fs::remove_file(path).unwrap();
     }
 
