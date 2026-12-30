@@ -87,29 +87,17 @@ if ($VsVersion.Major -lt 18) {
     throw "The pinned Snapdragon build requires Visual Studio 2026 (18.x) or newer; detected $VsVersionText at $VsInstall. Update Visual Studio and install its ARM64 C++ components."
 }
 
-# The upstream toolchain uses clang.exe with the MSVC ABI. Merely having the
-# libraries installed is not enough: Clang/LLD also need the VS developer
-# environment (LIB, INCLUDE, Windows SDK tools) in the current process.
-if (-not [string]::IsNullOrWhiteSpace($env:VSCMD_VER) -and
-    $env:VSCMD_ARG_TGT_ARCH -ne "arm64") {
-    throw "A Visual Studio developer environment is already active for target '$($env:VSCMD_ARG_TGT_ARCH)'. Open a fresh PowerShell window and rerun this helper so it can initialize the ARM64 environment."
+# The upstream toolchain uses clang.exe with the MSVC ABI. The compiler needs
+# the Visual Studio developer-shell environment, not just the libraries on disk.
+$VsDevShell = Join-Path $VsInstall "Common7\Tools\Launch-VsDevShell.ps1"
+if (-not (Test-Path -LiteralPath $VsDevShell -PathType Leaf)) {
+    throw "The Visual Studio developer-shell launcher was not found at $VsDevShell. Repair the Visual Studio installation."
 }
-
 if ([string]::IsNullOrWhiteSpace($env:VSCMD_VER)) {
-    $VsDevShell = Join-Path $VsInstall "Common7\Tools\Launch-VsDevShell.ps1"
-    if (-not (Test-Path -LiteralPath $VsDevShell -PathType Leaf)) {
-        throw "Visual Studio's Launch-VsDevShell.ps1 was not found at $VsDevShell. Repair the Visual Studio installation."
-    }
-
-    Write-Host "Initializing Visual Studio ARM64 developer environment..." -ForegroundColor Cyan
-    & $VsDevShell -VsInstallPath $VsInstall -Arch arm64
-    if (-not $?) {
-        throw "Visual Studio could not initialize its ARM64 developer environment. Launch 'Developer PowerShell for VS 2026' manually and retry."
-    }
+    throw ("The Visual Studio ARM64 developer environment is not active. Open a fresh PowerShell window and run: & '{0}' -Arch arm64 -SkipAutomaticLocation. Then rerun this helper in that same window." -f $VsDevShell)
 }
-
 if ($env:VSCMD_ARG_TGT_ARCH -ne "arm64") {
-    throw "Visual Studio developer environment did not select ARM64 (VSCMD_ARG_TGT_ARCH='$($env:VSCMD_ARG_TGT_ARCH)'). Launch Developer PowerShell for VS 2026 with -Arch arm64."
+    throw "The active Visual Studio developer environment targets '$($env:VSCMD_ARG_TGT_ARCH)', not ARM64. Open Developer PowerShell for VS 2026 with -Arch arm64."
 }
 if ([string]::IsNullOrWhiteSpace($env:LIB) -or [string]::IsNullOrWhiteSpace($env:INCLUDE)) {
     throw "Visual Studio's ARM64 developer environment did not populate LIB and INCLUDE. Repair the Desktop development with C++ workload."
@@ -117,7 +105,7 @@ if ([string]::IsNullOrWhiteSpace($env:LIB) -or [string]::IsNullOrWhiteSpace($env
 
 $ManifestTool = Get-Command mt.exe -ErrorAction SilentlyContinue
 if (-not $ManifestTool) {
-    throw "mt.exe (the Windows SDK manifest tool) was not found after initializing Visual Studio. Install a Windows 11 SDK with ARM64 tools in Visual Studio Installer."
+    throw "mt.exe (the Windows SDK manifest tool) was not found on PATH. Install the Windows 11 SDK tools and open Developer PowerShell for VS 2026 again."
 }
 Write-Host ("Visual Studio ARM64 environment ready; manifest tool: {0}" -f $ManifestTool.Source) -ForegroundColor Green
 
