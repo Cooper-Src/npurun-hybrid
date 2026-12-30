@@ -22,8 +22,14 @@ indicatif = { workspace = true }
 reqwest = { workspace = true }
 serde_json = { workspace = true }
 futures-util = { workspace = true }
-npurun-core = { path = "../npurun-core", features = ["genie"] }
+npurun-core = { path = "../npurun-core" }
 npurun-ggml = { path = "../npurun-ggml" }
 npurun-registry = { path = "../npurun-registry" }
 npurun-server = { path = "../npurun-server" }
-qnn = { path = "../qnn" }
+qnn = { path = "../qnn", optional = true }
+
+[features]
+# Keep the inherited NPU runtime available in the normal CLI build.
+# Use --no-default-features for an Adreno/GGUF-only build without QAIRT.
+default = ["genie"]
+genie = ["dep:qnn", "npurun-core/genie", "npurun-server/genie"]
