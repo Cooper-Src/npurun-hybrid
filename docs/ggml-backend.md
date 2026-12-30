@@ -34,7 +34,16 @@ In Visual Studio Installer, select the **Desktop development with C++** workload
 
 **The Windows helper intentionally overrides upstream's Ninja generator with NMake Makefiles.** Your diagnostics proved that a direct ARM64 Clang/LLD link succeeds, while Ninja's generated `cmd.exe /C "cd . && ... && cd ."` invocation fails on this machine. NMake uses CMake's makefile link-script path instead of that Ninja command wrapper. The helper also passes the discovered `mt.exe` and `rc.exe` paths explicitly to CMake and resolves LLVM/SDK paths to Windows 8.3 short paths where available.
 
-NMake builds serially. When `jom.exe` is available on `PATH`, the helper automatically selects CMake's **NMake Makefiles JOM** generator and builds in parallel using the requested `-Jobs` count. JOM is optional; the standard Visual Studio Build Tools installation provides NMake. For a first successful build, the serial fallback avoids the Ninja shell issue; JOM can be added later if parallel native compilation is desired.
+NMake builds serially. When `jom.exe` is available on `PATH`, the helper automatically selects CMake's **NMake Makefiles JOM** generator and builds in parallel using the requested `-Jobs` count. JOM is optional; the standard Visual Studio Build Tools installation provides NMake.
+
+To enable parallel compilation, download the [latest stable JOM binary from the Qt Project](https://download.qt.io/official_releases/jom/jom.zip), extract `jom.exe` into a directory such as `C:\Tools\jom`, and add that directory to the current ARM64 Developer PowerShell session:
+
+```powershell
+$env:PATH = "C:\Tools\jom;$env:PATH"
+Get-Command jom.exe
+```
+
+The helper detects JOM automatically and uses the requested `-Jobs` count (defaults to the detected logical processor count). Without JOM, it uses ordinary NMake serially. The serial fallback is the simplest first attempt that avoids the Ninja shell issue; JOM can be added when you want the build to use multiple cores.
 
 The build must also run inside the Visual Studio ARM64 developer environment. From a normal PowerShell window, initialize it with the Visual Studio launcher (the helper will stop with this command if the environment is not active):
 
