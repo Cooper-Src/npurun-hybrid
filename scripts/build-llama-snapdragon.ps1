@@ -101,7 +101,7 @@ Write-Host ("Using quote-free LLVM compiler path: {0}" -f $ShortLlvmBin) -Foregr
 # CMake writes its own executable path into generated custom-command rules.
 # NMake executes those rules through cmd.exe, so a CMake install under
 # "Program Files" can hit the same nested-quote failure as Clang did earlier.
-$ShortCMake = Get-ShortPath -Path $CMake.Source
+$ShortCMake = Get-ShortPath -Path $ShortCMake
 if (-not (Test-Path -LiteralPath $ShortCMake -PathType Leaf)) {
     throw "The short path for CMake does not resolve to an executable: $ShortCMake"
 }
@@ -388,7 +388,8 @@ try {
 
     # CMake records the executable path in generated NMake rules. Confirm that
     # it retained the quote-free path before launching any compilation steps.
-    $GeneratedMakeFiles = Get-ChildItem -LiteralPath $BuildDirectory -Filter "build.make" -File -Recurse -ErrorAction SilentlyContinue
+    $GeneratedMakeFiles = Get-ChildItem -LiteralPath $BuildDirectory -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -in @("Makefile", "Makefile2", "build.make") }
     $LongCMakeRule = $false
     foreach ($MakeFile in $GeneratedMakeFiles) {
         $Match = Select-String -LiteralPath $MakeFile.FullName -Pattern 'Program Files[/\\].*CMake[/\\].*cmake\.exe' -Quiet
@@ -410,14 +411,14 @@ try {
     }
     else {
         Write-Host "Compiling llama.cpp serially with NMake..." -ForegroundColor Cyan
-        Invoke-NativeCommand -FilePath $CMake.Source -Arguments @(
+        Invoke-NativeCommand -FilePath $ShortCMake -Arguments @(
             "--build", $BuildDirectoryName
         )
     }
 
     Write-Host ""
     Write-Host "Installing the llama.cpp package..." -ForegroundColor Cyan
-    Invoke-NativeCommand -FilePath $CMake.Source -Arguments @(
+    Invoke-NativeCommand -FilePath $ShortCMake -Arguments @(
         "--install", $BuildDirectoryName, "--prefix", $InstallRoot
     )
 }
