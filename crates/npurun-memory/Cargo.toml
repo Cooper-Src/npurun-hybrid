@@ -1,0 +1,13 @@
+[package]
+name = "npurun-memory"
+description = "Bounded disk-backed weight streaming and host-side chunk residency primitives"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+tokio = { workspace = true }

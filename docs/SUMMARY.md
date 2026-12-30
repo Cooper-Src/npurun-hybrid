@@ -14,12 +14,17 @@
 - [Release runbook](release.md)
 - [Roadmap](roadmap.md)
 
+# Hybrid development
+
+- [Hybrid architecture](hybrid-architecture.md)
+- [Hybrid roadmap](hybrid-roadmap.md)
+
 # Integrations
 
 - [Overview](integrations/index.md)
-- [Bundled web chat (`/chat`)](integrations/web-chat.md)
+- [Bundled web chat (/chat)](integrations/web-chat.md)
 - [curl + raw HTTP](integrations/curl.md)
-- [Python (`openai` SDK)](integrations/python.md)
+- [Python (openai SDK)](integrations/python.md)
 - [JavaScript / TypeScript](integrations/javascript.md)
 - [Open WebUI](integrations/open-webui.md)
 - [AnythingLLM](integrations/anythingllm.md)
@@ -31,7 +36,7 @@
 - [Architecture](architecture.md)
 - [Findings](findings.md)
 - [ORT-QNN vs libGenie probe](findings_ort_vs_genie.md)
-- [Multi-graph bundle fix (20× speedup)](multi-graph-fix.md)
+- [Multi-graph bundle fix (20x speedup)](multi-graph-fix.md)
 - [Paper](paper.md)
 - [Repo hygiene](repo_hygiene.md)
 - [Specula follow-ups](specula_followups.md)

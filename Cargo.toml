@@ -4,12 +4,14 @@ members = [
     "crates/qnn-sys",
     "crates/qnn",
     "crates/npurun-core",
+    "crates/npurun-memory",
     "crates/npurun-registry",
     "crates/npurun-server",
     "crates/npurun-cli",
 ]
 default-members = [
     "crates/npurun-core",
+    "crates/npurun-memory",
     "crates/npurun-registry",
     "crates/npurun-server",
     "crates/npurun-cli",
@@ -20,11 +22,10 @@ version = "0.1.0-rc.3"
 edition = "2021"
 rust-version = "1.82"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/bpbonker/npurun"
-authors = ["Brenden Bonker", "npurun contributors"]
+repository = "https://github.com/Cooper-Src/npurun-hybrid"
+authors = ["npurun contributors", "Cooper-Src contributors"]
 
 [workspace.dependencies]
-# Core
 anyhow = "1"
 thiserror = "2"
 tracing = "0.1"
@@ -33,11 +34,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 bytes = "1"
-
-# CLI
 clap = { version = "4", features = ["derive", "env"] }
-
-# HTTP server / client
 axum = { version = "0.7", features = ["macros"] }
 tower = "0.5"
 tower-http = { version = "0.6", features = ["cors", "trace"] }
@@ -48,14 +45,10 @@ zip = { version = "2", default-features = false, features = ["deflate", "deflate
 indicatif = "0.17"
 sha2 = "0.10"
 hex = "0.4"
-
-# ML
 ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "load-dynamic"] }
 tokenizers = { version = "0.21", default-features = false, features = ["onig"] }
 ndarray = "0.16"
 half = "2"
-
-# Build / FFI
 bindgen = "0.71"
 
 [profile.release]

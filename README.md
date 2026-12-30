@@ -1,54 +1,22 @@
-# npurun
+# npurun-hybrid
 
-**NPU-first local LLM runtime for Snapdragon X-series Windows-on-ARM laptops.**
+**A hybrid local inference runtime for Snapdragon ARM64: Adreno GPU, Hexagon NPU, CPU, and bounded disk-backed model loading.**
 
-The 45 TOPS Hexagon NPU on Snapdragon X laptops is real and chat-pace
-usable. The open ecosystem just doesn't reach it: Ollama, llama.cpp,
-LM Studio, and text-generation-webui all run CPU-only on these chips.
-Other runtimes *do* hit the NPU — NexaSDK and AnythingLLM's bundled
-QNN engine both wrap the same underlying Qualcomm Genie SDK, and
-Microsoft's Phi Silica targets it from first-party Copilot apps —
-but each is closed-source, gated, or SoC-string-pinned in ways that
-make them awkward to embed or extend.
+This repository is a development fork of [bpbonker/npurun](https://github.com/bpbonker/npurun). It preserves the upstream Rust CLI, model registry, HTTP APIs, and Qualcomm Genie/QNN backend while developing a separate GGUF execution path for Adreno GPU acceleration and larger-than-RAM model loading.
 
-**npurun is the open Rust path.** Same Genie SDK that Qualcomm's own
-tooling uses, exposed through an Ollama-class CLI (`pull` / `run` /
-`serve` / `bench` / `ps`) and an OpenAI- and Ollama-compatible HTTP
-server. Multi-model registry with sha256-verified pulls, multi-turn
-chat via Genie's KV-cache rewind, automatic multi-graph bundle
-support (the `enable-graph-switching` injection that turns 0.6 tok/s
-into 14.9 tok/s on Qwen3-4B). Verified on hardware.
+> **Development status:** the upstream Genie/NPU path is inherited. The new npurun-memory crate currently provides bounded disk-backed chunk reads and a pinned LRU cache. GGUF execution, Adreno integration, Hexagon graph scheduling, and end-to-end larger-than-RAM inference are **not implemented yet**. This fork does not claim those capabilities until they are built and verified on target hardware.
 
-> **Status:** working preview; tagged builds incoming. Qwen3-4B
-> Instruct 2507 hits **~14.9 tok/s** under `npurun bench` on the X1E
-> NPU; Phi 3.5 Mini ~11.7 tok/s; Qwen 2.5 VL-7B (w4a16) ~9.1 tok/s
-> text-only. See [`docs/benchmarks.md`](docs/benchmarks.md) for the
-> raw runs and methodology.
+The design target is a Snapdragon X Elite laptop with Adreno X1-85, Hexagon v73, and shared LPDDR memory. Other devices and operating systems require separate compatibility testing.
+
+See [Hybrid architecture](docs/hybrid-architecture.md) and [Hybrid roadmap](docs/hybrid-roadmap.md) for the new direction. Existing upstream documentation below describes the inherited npurun functionality.
 
 ---
 
-## Quick start (≈5 minutes once prerequisites are in place)
+## Inherited npurun functionality
 
-```powershell
-# Install npurun once your prerequisites are in place (see below).
-cargo install --path crates/npurun-cli
+The existing npurun CLI and APIs remain in this fork. The upstream feature documentation is retained below for reference; the new hybrid backend roadmap is separate and does not imply that GPU or disk-streamed inference is already available.
 
-# Download a model — auto-extracts and writes a manifest.
-npurun pull qwen3-4b-instruct-2507
-
-# Run a one-shot generation. Streams tokens to stdout.
-npurun run qwen3-4b-instruct-2507 "Tell me a one-line joke about Snapdragon laptops."
-
-# Or run as an OpenAI/Ollama-compatible HTTP server.
-npurun serve --model qwen3-4b-instruct-2507
-
-# Then point Open WebUI (or any OpenAI/Ollama client) at:
-#   http://localhost:11435
-```
-
-That's it. Three commands take you from a fresh laptop with prerequisites
-to NPU-accelerated chat. See [`docs/handoff.md`](docs/handoff.md) for the
-full operational state.
+---
 
 ## What's in the box
 
