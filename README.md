@@ -22,6 +22,9 @@ npurun gguf-devices
 
 # Launch a GGUF model using llama.cpp's selected devices.
 npurun gguf-serve "D:\Models\model.gguf" --device GPUOpenCL --gpu-layers -1 --load-mode mmap --lazy-mode auto
+
+# Some reasoning models need an explicit direct-answer mode.
+npurun gguf-serve "D:\Models\model.gguf" --device GPUOpenCL --gpu-layers -1 --reasoning off
 ```
 
 Build llama.cpp for Snapdragon Windows using the pinned helper described in [GGML backend integration](docs/ggml-backend.md). The upstream Snapdragon preset supports Adreno OpenCL and Hexagon HTP; see the integration notes for SDK and Windows driver requirements. If you bind outside loopback, set a non-empty `LLAMA_API_KEY` environment variable before starting the server. The wrapper refuses unauthenticated non-loopback binds.
