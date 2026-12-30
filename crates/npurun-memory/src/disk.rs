@@ -94,7 +94,9 @@ impl DiskFile {
     /// handles short OS reads. It never reads beyond the file boundary.
     pub fn read_exact_at(&self, offset: u64, buffer: &mut [u8]) -> Result<(), DiskError> {
         let length = u64::try_from(buffer.len()).map_err(|_| DiskError::OffsetOverflow)?;
-        let end = offset.checked_add(length).ok_or(DiskError::OffsetOverflow)?;
+        let end = offset
+            .checked_add(length)
+            .ok_or(DiskError::OffsetOverflow)?;
         if end > self.len {
             return Err(DiskError::RangeOutOfBounds {
                 offset,
@@ -129,7 +131,9 @@ impl DiskFile {
     /// Read a byte range and return it in an owned buffer.
     pub fn read_range(&self, offset: u64, length: usize) -> Result<Vec<u8>, DiskError> {
         let length_u64 = u64::try_from(length).map_err(|_| DiskError::OffsetOverflow)?;
-        let end = offset.checked_add(length_u64).ok_or(DiskError::OffsetOverflow)?;
+        let end = offset
+            .checked_add(length_u64)
+            .ok_or(DiskError::OffsetOverflow)?;
         if end > self.len {
             return Err(DiskError::RangeOutOfBounds {
                 offset,
@@ -169,10 +173,8 @@ impl DiskChunkReader {
             return Err(DiskError::InvalidChunkSize);
         }
 
-        let chunk_size_bytes =
-            u64::try_from(chunk_size).map_err(|_| DiskError::OffsetOverflow)?;
-        let capacity_bytes =
-            u64::try_from(cache_bytes).map_err(|_| DiskError::OffsetOverflow)?;
+        let chunk_size_bytes = u64::try_from(chunk_size).map_err(|_| DiskError::OffsetOverflow)?;
+        let capacity_bytes = u64::try_from(cache_bytes).map_err(|_| DiskError::OffsetOverflow)?;
         if capacity_bytes < chunk_size_bytes {
             return Err(DiskError::CacheSmallerThanChunk {
                 capacity_bytes,
@@ -200,7 +202,10 @@ impl DiskChunkReader {
     /// Return a pinned chunk, reading it from disk on a cache miss.
     pub fn read_chunk(&self, index: u64) -> Result<Arc<[u8]>, DiskError> {
         {
-            let mut cache = self.cache.lock().map_err(|_| DiskError::CacheLockPoisoned)?;
+            let mut cache = self
+                .cache
+                .lock()
+                .map_err(|_| DiskError::CacheLockPoisoned)?;
             if let Some(chunk) = cache.get(&index) {
                 return Ok(chunk);
             }
@@ -220,7 +225,10 @@ impl DiskChunkReader {
 
         // Another reader may have populated this chunk while this thread was
         // performing I/O. Prefer that resident copy instead of inserting twice.
-        let mut cache = self.cache.lock().map_err(|_| DiskError::CacheLockPoisoned)?;
+        let mut cache = self
+            .cache
+            .lock()
+            .map_err(|_| DiskError::CacheLockPoisoned)?;
         if let Some(existing) = cache.get(&index) {
             return Ok(existing);
         }
@@ -231,7 +239,9 @@ impl DiskChunkReader {
     /// Read a range spanning any number of chunks.
     pub fn read_range(&self, offset: u64, length: usize) -> Result<Vec<u8>, DiskError> {
         let length_u64 = u64::try_from(length).map_err(|_| DiskError::OffsetOverflow)?;
-        let end = offset.checked_add(length_u64).ok_or(DiskError::OffsetOverflow)?;
+        let end = offset
+            .checked_add(length_u64)
+            .ok_or(DiskError::OffsetOverflow)?;
         if end > self.file.len() {
             return Err(DiskError::RangeOutOfBounds {
                 offset,
@@ -247,8 +257,8 @@ impl DiskChunkReader {
                 .checked_add(u64::try_from(copied).map_err(|_| DiskError::OffsetOverflow)?)
                 .ok_or(DiskError::OffsetOverflow)?;
             let chunk_index = position / self.chunk_size;
-            let within_chunk =
-                usize::try_from(position % self.chunk_size).map_err(|_| DiskError::OffsetOverflow)?;
+            let within_chunk = usize::try_from(position % self.chunk_size)
+                .map_err(|_| DiskError::OffsetOverflow)?;
             let chunk = self.read_chunk(chunk_index)?;
             let available = chunk.len().saturating_sub(within_chunk);
             if available == 0 {
@@ -264,10 +274,7 @@ impl DiskChunkReader {
     }
 
     /// Read a chunk on Tokio's blocking pool so file I/O does not block an async executor.
-    pub async fn read_chunk_async(
-        self: &Arc<Self>,
-        index: u64,
-    ) -> Result<Arc<[u8]>, DiskError> {
+    pub async fn read_chunk_async(self: &Arc<Self>, index: u64) -> Result<Arc<[u8]>, DiskError> {
         let reader = Arc::clone(self);
         tokio::task::spawn_blocking(move || reader.read_chunk(index))
             .await
@@ -276,7 +283,10 @@ impl DiskChunkReader {
 
     /// Return current cache occupancy.
     pub fn cache_stats(&self) -> Result<CacheStats, DiskError> {
-        let cache = self.cache.lock().map_err(|_| DiskError::CacheLockPoisoned)?;
+        let cache = self
+            .cache
+            .lock()
+            .map_err(|_| DiskError::CacheLockPoisoned)?;
         Ok(cache.stats())
     }
 }
@@ -297,10 +307,8 @@ mod tests {
     impl TempFile {
         fn new(contents: &[u8]) -> Self {
             let id = NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!(
-                "npurun-memory-{}-{id}.bin",
-                std::process::id()
-            ));
+            let path =
+                std::env::temp_dir().join(format!("npurun-memory-{}-{id}.bin", std::process::id()));
             fs::write(&path, contents).unwrap();
             Self(path)
         }
