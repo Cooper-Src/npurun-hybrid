@@ -68,6 +68,8 @@ $NMake = Get-Command nmake.exe -ErrorAction SilentlyContinue
 if (-not $NMake) {
     throw "NMake was not found on PATH. Open Developer PowerShell for Visual Studio 2026 with -Arch arm64 and ensure the MSVC ARM64 build tools are installed."
 }
+$Jom = Get-Command jom.exe -ErrorAction SilentlyContinue
+$BuildGenerator = if ($Jom) { "NMake Makefiles JOM" } else { "NMake Makefiles" }
 
 $Clang = Get-Command clang.exe -ErrorAction SilentlyContinue
 $ClangPlusPlus = Get-Command clang++.exe -ErrorAction SilentlyContinue
@@ -145,7 +147,10 @@ if (-not $ResourceCompiler) {
 $ShortManifestTool = Get-ShortPath -Path $ManifestTool.Source
 $ShortResourceCompiler = Get-ShortPath -Path $ResourceCompiler.Source
 Write-Host ("Visual Studio ARM64 environment ready; mt.exe: {0}" -f $ShortManifestTool) -ForegroundColor Green
-Write-Host ("NMake generator selected: {0}" -f $NMake.Source) -ForegroundColor Green
+Write-Host ("CMake generator selected: {0}" -f $BuildGenerator) -ForegroundColor Green
+if (-not $Jom) {
+    Write-Warning "JOM was not found; NMake will build serially. Install JOM later to enable parallel NMake-compatible builds."
+}
 
 $MsvcLibRoot = Join-Path $VsInstall "VC\Tools\MSVC"
 $MsvcArm64LibsFound = $false
@@ -305,15 +310,15 @@ $CMakeCache = Join-Path $BuildDirectory "CMakeCache.txt"
 if (Test-Path -LiteralPath $CMakeCache -PathType Leaf) {
     $CachedGenerator = Select-String -LiteralPath $CMakeCache -Pattern '^CMAKE_GENERATOR:INTERNAL=' |
         Select-Object -First 1
-    if (-not $CachedGenerator -or $CachedGenerator.Line -ne "CMAKE_GENERATOR:INTERNAL=NMake Makefiles") {
-        Write-Warning "Removing an existing build directory that was not configured with NMake Makefiles."
+    if (-not $CachedGenerator -or $CachedGenerator.Line -ne ("CMAKE_GENERATOR:INTERNAL={0}" -f $BuildGenerator)) {
+        Write-Warning ("Removing an existing build directory that was not configured with {0}." -f $BuildGenerator)
         Remove-Item -LiteralPath $BuildDirectory -Recurse -Force
     }
 }
 
 $CMakeArguments = @(
     "--preset=arm64-windows-snapdragon-release",
-    "-G", "NMake Makefiles",
+    "-G", $BuildGenerator,
     "-DCMAKE_MT:FILEPATH=$ShortManifestTool",
     "-DCMAKE_RC_COMPILER:FILEPATH=$ShortResourceCompiler",
     "-DGGML_HEXAGON_HTP_DEBUG=OFF",
@@ -330,17 +335,33 @@ if ($Backend -eq "OpenCL") {
 $BuildJobs = [Math]::Max(1, [Math]::Min($Jobs, [Environment]::ProcessorCount))
 $InstallRoot = Join-Path $SourceDirectory "pkg-windows\llama.cpp"
 
+if ($Jom) {
+    $CMakeArguments += "-DCMAKE_MAKE_PROGRAM:FILEPATH=$($Jom.Source)"
+    Write-Host ("Parallel build enabled through JOM ({0} jobs)." -f $BuildJobs) -ForegroundColor Green
+}
+else {
+    $BuildJobs = 1
+}
+
 Write-Host ""
-Write-Host "Configuring llama.cpp for native Snapdragon Windows ($Backend) with NMake Makefiles..." -ForegroundColor Cyan
+Write-Host ("Configuring llama.cpp for native Snapdragon Windows ($Backend) with {0}..." -f $BuildGenerator) -ForegroundColor Cyan
 Push-Location $SourceDirectory
 try {
     Invoke-NativeCommand -FilePath $CMake.Source -Arguments $CMakeArguments
 
     Write-Host ""
-    Write-Host "Compiling llama.cpp with $BuildJobs parallel job(s)..." -ForegroundColor Cyan
-    Invoke-NativeCommand -FilePath $CMake.Source -Arguments @(
-        "--build", $BuildDirectoryName, "--parallel", $BuildJobs.ToString()
-    )
+    if ($Jom) {
+        Write-Host "Compiling llama.cpp with $BuildJobs parallel job(s)..." -ForegroundColor Cyan
+        Invoke-NativeCommand -FilePath $CMake.Source -Arguments @(
+            "--build", $BuildDirectoryName, "--parallel", $BuildJobs.ToString()
+        )
+    }
+    else {
+        Write-Host "Compiling llama.cpp serially with NMake..." -ForegroundColor Cyan
+        Invoke-NativeCommand -FilePath $CMake.Source -Arguments @(
+            "--build", $BuildDirectoryName
+        )
+    }
 
     Write-Host ""
     Write-Host "Installing the llama.cpp package..." -ForegroundColor Cyan
