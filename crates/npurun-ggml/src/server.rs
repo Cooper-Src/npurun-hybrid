@@ -117,6 +117,8 @@ pub struct GgmlServerConfig {
     pub lazy_mode: LazyMode,
     /// Chat-template reasoning mode.
     pub reasoning: ReasoningMode,
+    /// llama.cpp log verbosity (0 through 5; 3 is info, 5 is debug).
+    pub log_verbosity: u8,
     /// Optional K-cache format, for example q8_0 or q4_0.
     pub cache_type_k: Option<String>,
     /// Optional V-cache format, for example q8_0 or q4_0.
@@ -140,6 +142,7 @@ impl GgmlServerConfig {
             load_mode: LoadMode::Mmap,
             lazy_mode: LazyMode::Auto,
             reasoning: ReasoningMode::Auto,
+            log_verbosity: 3,
             cache_type_k: None,
             cache_type_v: None,
         }
@@ -177,6 +180,8 @@ impl GgmlServerConfig {
             OsString::from(self.lazy_mode.as_arg()),
             OsString::from("--reasoning"),
             OsString::from(self.reasoning.as_arg()),
+            OsString::from("--log-verbosity"),
+            OsString::from(self.log_verbosity.to_string()),
         ];
 
         if let Some(device) = self.device.as_deref() {
@@ -238,6 +243,11 @@ impl GgmlServerConfig {
         if self.gpu_layers < -2 {
             return Err(GgmlError::InvalidConfiguration(
                 "gpu_layers must be -2, -1, or a non-negative layer count".to_string(),
+            ));
+        }
+        if self.log_verbosity > 5 {
+            return Err(GgmlError::InvalidConfiguration(
+                "log_verbosity must be between 0 and 5".to_string(),
             ));
         }
         if self.context_size == Some(0) {
@@ -423,6 +433,7 @@ mod tests {
         config.load_mode = LoadMode::Mmap;
         config.lazy_mode = LazyMode::On;
         config.reasoning = ReasoningMode::Off;
+        config.log_verbosity = 5;
 
         let args = config
             .build_args()
@@ -450,6 +461,9 @@ mod tests {
         assert!(args
             .windows(2)
             .any(|pair| pair[0] == "--reasoning" && pair[1] == "off"));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair[0] == "--log-verbosity" && pair[1] == "5"));
         std::fs::remove_file(path).unwrap();
     }
 
