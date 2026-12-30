@@ -74,7 +74,7 @@ git pull --ff-only
 .\scripts\diagnose-snapdragon-link.ps1
 ```
 
-It compiles a trivial ARM64 object in a short temporary path, attempts the same LLD link used by CMake, and prints the resolved Clang/LLD/Windows SDK tools, ARM64 library lookup results, and verbose linker output. Share the complete output (especially the verbose linker invocation) before changing linker selection or SDK versions.
+It compiles a trivial ARM64 object in a short temporary path, links it directly with LLD, then repeats the link through `cmd.exe /C` (the shell layer used by Ninja) and compares the long LLVM path with the Windows 8.3 short path when available. It also prints the resolved tools, ARM64 library lookup results, and separate logs for each test. Share the complete output before changing linker selection or SDK versions.
 
 The OpenCL-only build is the least disruptive first hardware check: it validates the Adreno SDK and does not require enabling Windows test-signing. After it builds, run the installed `llama-server.exe --list-devices` and check that the Adreno GPU is enumerated.
 
