@@ -65,7 +65,8 @@ $libraryDirectories = @($libraryDirectories | Where-Object { -not [string]::IsNu
 foreach ($library in $requiredLibraries) {
     $foundAt = $null
     foreach ($directory in $libraryDirectories) {
-        $candidate = Join-Path $directory.Trim('"') $library
+        $searchDirectory = $directory.Trim('"')
+        $candidate = Join-Path $searchDirectory $library
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             $foundAt = $candidate
             break
