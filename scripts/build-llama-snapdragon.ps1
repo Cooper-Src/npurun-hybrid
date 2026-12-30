@@ -60,7 +60,7 @@ if (-not $Git) {
     throw "Git was not found on PATH. Install Git for Windows ARM64 and reopen PowerShell."
 }
 
-$CMake = Get-Command cmake -ErrorAction SilentlyContinue
+$CMake = Get-Command cmake.exe -ErrorAction SilentlyContinue
 if (-not $CMake) {
     throw "CMake was not found on PATH. Install CMake and reopen PowerShell."
 }
@@ -97,6 +97,15 @@ if (-not (Test-Path -LiteralPath (Join-Path $ShortLlvmBin "clang.exe") -PathType
 }
 $env:PATH = "$ShortLlvmBin;$env:PATH"
 Write-Host ("Using quote-free LLVM compiler path: {0}" -f $ShortLlvmBin) -ForegroundColor Green
+
+# CMake writes its own executable path into generated custom-command rules.
+# NMake executes those rules through cmd.exe, so a CMake install under
+# "Program Files" can hit the same nested-quote failure as Clang did earlier.
+$ShortCMake = Get-ShortPath -Path $CMake.Source
+if (-not (Test-Path -LiteralPath $ShortCMake -PathType Leaf)) {
+    throw "The short path for CMake does not resolve to an executable: $ShortCMake"
+}
+Write-Host ("Using quote-free CMake executable path: {0}" -f $ShortCMake) -ForegroundColor Green
 
 $LldLink = Join-Path $LlvmBin "lld-link.exe"
 if (-not (Test-Path -LiteralPath $LldLink -PathType Leaf)) {
@@ -375,12 +384,27 @@ Write-Host ""
 Write-Host ("Configuring llama.cpp for native Snapdragon Windows ($Backend) with {0}..." -f $BuildGenerator) -ForegroundColor Cyan
 Push-Location $SourceDirectory
 try {
-    Invoke-NativeCommand -FilePath $CMake.Source -Arguments $CMakeArguments
+    Invoke-NativeCommand -FilePath $ShortCMake -Arguments $CMakeArguments
+
+    # CMake records the executable path in generated NMake rules. Confirm that
+    # it retained the quote-free path before launching any compilation steps.
+    $GeneratedMakeFiles = Get-ChildItem -LiteralPath $BuildDirectory -Filter "build.make" -File -Recurse -ErrorAction SilentlyContinue
+    $LongCMakeRule = $false
+    foreach ($MakeFile in $GeneratedMakeFiles) {
+        $Match = Select-String -LiteralPath $MakeFile.FullName -Pattern 'Program Files[/\\].*CMake[/\\].*cmake\.exe' -Quiet
+        if ($Match) {
+            $LongCMakeRule = $true
+            break
+        }
+    }
+    if ($LongCMakeRule) {
+        throw "CMake regenerated NMake rules with its long Program Files path despite being launched through '$ShortCMake'. Install CMake to a path without spaces (for example C:\CMake) and rerun the helper."
+    }
 
     Write-Host ""
     if ($Jom) {
         Write-Host "Compiling llama.cpp with $BuildJobs parallel job(s)..." -ForegroundColor Cyan
-        Invoke-NativeCommand -FilePath $CMake.Source -Arguments @(
+        Invoke-NativeCommand -FilePath $ShortCMake -Arguments @(
             "--build", $BuildDirectoryName, "--parallel", $BuildJobs.ToString()
         )
     }
