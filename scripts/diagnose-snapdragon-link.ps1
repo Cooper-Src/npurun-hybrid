@@ -155,9 +155,20 @@ $linkArguments = @(
 
 Write-Host ""
 Write-Host "Linking with the same target, linker selection and Windows system libraries used by CMake..."
-$linkOutput = & $Clang @linkArguments 2>&1
-$LinkExit = $LASTEXITCODE
-$linkOutput | Tee-Object -FilePath $LinkLog
+# Windows PowerShell 5.1 turns native stderr into ErrorRecord objects. Clang's
+# -v trace is intentionally written to stderr, so temporarily use Continue to
+# capture it without converting a successful native process into a terminating
+# NativeCommandError. Preserve the actual process exit code immediately.
+$PreviousErrorActionPreference = $ErrorActionPreference
+try {
+    $ErrorActionPreference = "Continue"
+    $linkOutput = & $Clang @linkArguments 2>&1
+    $LinkExit = $LASTEXITCODE
+    $linkOutput | ForEach-Object { $_.ToString() } | Tee-Object -FilePath $LinkLog
+}
+finally {
+    $ErrorActionPreference = $PreviousErrorActionPreference
+}
 Write-Host ("Link exit code: {0}" -f $LinkExit)
 Write-Host ("Executable created: {0}" -f (Test-Path -LiteralPath $Executable -PathType Leaf))
 
