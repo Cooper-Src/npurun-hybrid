@@ -10,5 +10,5 @@
 mod server;
 
 pub use server::{
-    list_devices, GgmlError, GgmlServer, GgmlServerConfig, LazyMode, LoadMode,
+    list_devices, GgmlError, GgmlServer, GgmlServerConfig, LazyMode, LoadMode, ReasoningMode,
 };
