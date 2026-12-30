@@ -110,6 +110,9 @@ enum Cmd {
         /// Architecture-marked lazy tensor mode: off, auto, or on (requires mmap).
         #[arg(long, default_value = "auto", value_parser = ["off", "auto", "on"])]
         lazy_mode: String,
+        /// Chat-template reasoning mode: auto, on, or off.
+        #[arg(long, default_value = "auto", value_parser = ["auto", "on", "off"])]
+        reasoning: String,
         /// K-cache format (for example f16, q8_0, or q4_0).
         #[arg(long)]
         cache_type_k: Option<String>,
@@ -245,6 +248,7 @@ async fn main() -> Result<()> {
             ubatch_size,
             load_mode,
             lazy_mode,
+            reasoning,
             cache_type_k,
             cache_type_v,
         } => {
@@ -261,6 +265,7 @@ async fn main() -> Result<()> {
                 ubatch_size,
                 &load_mode,
                 &lazy_mode,
+                &reasoning,
                 cache_type_k,
                 cache_type_v,
             )
@@ -377,10 +382,11 @@ async fn run_gguf_server(
     ubatch_size: Option<u32>,
     load_mode: &str,
     lazy_mode: &str,
+    reasoning: &str,
     cache_type_k: Option<String>,
     cache_type_v: Option<String>,
 ) -> Result<()> {
-    use npurun_ggml::{GgmlServer, GgmlServerConfig, LazyMode, LoadMode};
+    use npurun_ggml::{GgmlServer, GgmlServerConfig, LazyMode, LoadMode, ReasoningMode};
 
     let mut config = GgmlServerConfig::new(server_exe, model);
     config.host = host;
@@ -405,6 +411,12 @@ async fn run_gguf_server(
         "auto" => LazyMode::Auto,
         "on" => LazyMode::On,
         _ => return Err(anyhow!("unsupported lazy mode: {lazy_mode}")),
+    };
+    config.reasoning = match reasoning {
+        "auto" => ReasoningMode::Auto,
+        "on" => ReasoningMode::On,
+        "off" => ReasoningMode::Off,
+        _ => return Err(anyhow!("unsupported reasoning mode: {reasoning}")),
     };
     config.cache_type_k = cache_type_k;
     config.cache_type_v = cache_type_v;
