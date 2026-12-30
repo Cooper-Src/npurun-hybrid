@@ -480,6 +480,21 @@ mod tests {
     }
 
     #[test]
+    fn rejects_invalid_log_verbosity() {
+        let path = std::env::temp_dir().join(format!(
+            "npurun-ggml-verbosity-{}.gguf",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"test").unwrap();
+
+        let mut config = GgmlServerConfig::new("llama-server", path.clone());
+        config.log_verbosity = 6;
+        assert!(config.build_args().is_err());
+
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn builds_ipv6_base_url_with_brackets() {
         let mut config = GgmlServerConfig::new("llama-server", "model.gguf");
         config.host = "::1".to_string();
