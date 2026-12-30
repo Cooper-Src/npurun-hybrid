@@ -95,7 +95,7 @@ pub enum BudgetError {
         requested_bytes: u64,
         /// Physical bytes already reserved.
         used_bytes: u64,
-        /// Maximum allocatable bytes after the safety reserve.
+        /// Remaining allocatable physical bytes at the time of failure.
         available_bytes: u64,
     },
     /// The selected target's quota cannot fit the requested allocation.
@@ -147,7 +147,6 @@ pub struct MemoryStats {
 #[derive(Debug)]
 struct AllocationRecord {
     bytes: u64,
-    kind: MemoryKind,
     targets: [bool; 3],
 }
 
@@ -243,7 +242,6 @@ impl MemoryBudget {
             id,
             AllocationRecord {
                 bytes,
-                kind,
                 targets,
             },
         );
@@ -499,6 +497,27 @@ mod tests {
         assert_eq!(budget.stats().unwrap().physical_used_bytes, 20);
         drop(clone);
         assert_eq!(budget.stats().unwrap().physical_used_bytes, 0);
+    }
+
+    #[test]
+    fn attaching_shared_memory_respects_the_second_target_quota() {
+        let mut configured = limits();
+        configured.hexagon_limit_bytes = 20;
+        let budget = MemoryBudget::new(configured).unwrap();
+        let allocation = budget
+            .reserve(MemoryTarget::Adreno, 30, MemoryKind::Weights)
+            .unwrap();
+
+        assert!(matches!(
+            allocation.attach(MemoryTarget::Hexagon),
+            Err(BudgetError::TargetLimitExceeded {
+                target: MemoryTarget::Hexagon,
+                ..
+            })
+        ));
+        let stats = budget.stats().unwrap();
+        assert_eq!(stats.physical_used_bytes, 30);
+        assert_eq!(stats.hexagon_used_bytes, 0);
     }
 
     #[test]
