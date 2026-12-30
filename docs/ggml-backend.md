@@ -127,9 +127,17 @@ npurun gguf-serve "D:\Models\model.gguf" --device GPUOpenCL --gpu-layers -1
 # spend the entire output budget in the reasoning channel.
 npurun gguf-serve "D:\Models\model.gguf" --device GPUOpenCL --gpu-layers -1 --reasoning off
 
+# Print all llama.cpp diagnostics while checking GPU placement.
+npurun gguf-serve "D:\Models\model.gguf" --device GPUOpenCL --gpu-layers -1 --reasoning off --log-verbosity 5
+
 # Reduce KV-cache memory for long contexts when the model supports it.
 npurun gguf-serve "D:\Models\model.gguf" --cache-type-k q8_0 --cache-type-v q8_0 --ctx-size 8192
 ```
+
+The `--log-verbosity` option is passed through to llama.cpp and accepts values 0–5:
+0 generic output, 1 errors, 2 warnings, 3 info (default), 4 trace, and 5 debug.
+Use 5 when checking backend initialization and layer placement. It can produce
+substantially more output than the default, so return to 3 for normal use.
 
 The `--device` value is the backend ID on the left side of the colon in `npurun gguf-devices` output (for this build, `GPUOpenCL`). The text after the colon is the device description and is not accepted as the backend ID. With a single Adreno device, `GPUOpenCL` selects that device explicitly.
 
@@ -160,8 +168,9 @@ This is useful for architectures with specifically supported lazy tensors (for e
 
 - [ ] Build OpenCL-only llama-server on native Windows ARM64.
 - [x] Confirm `llama-server --list-devices` reports `GPUOpenCL` / Adreno X1-85 on the Snapdragon X test machine.
-- [ ] Run a small GGUF model and confirm OpenCL backend logs show actual device execution.
-- [ ] Record GPU layer count, host memory, GPU buffer use, TTFT and decode tokens/sec.
+- [x] Run the Qwen3.5-9B Q4_0 GGUF model through the OpenAI-compatible API and verify a successful generated response.
+- [ ] Capture verbose OpenCL logs and confirm Adreno device/kernel initialization plus the exact `offloaded N/N layers to GPU` count.
+- [ ] Record GPU layer count, host memory, GPU buffer use, TTFT and steady-state decode tokens/sec.
 - [ ] Build the dual OpenCL + Hexagon configuration separately.
 - [ ] Verify HTP device registration, signed Ops package and actual HTP execution.
 - [ ] Compare Adreno-only, Hexagon-only and CPU-only on the same model, quantisation and context.
