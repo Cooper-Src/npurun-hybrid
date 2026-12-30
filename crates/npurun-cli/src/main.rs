@@ -113,6 +113,9 @@ enum Cmd {
         /// Chat-template reasoning mode: auto, on, or off.
         #[arg(long, default_value = "auto", value_parser = ["auto", "on", "off"])]
         reasoning: String,
+        /// llama.cpp log verbosity: 0=quiet, 1=errors, 2=warnings, 3=info, 4=trace, 5=debug.
+        #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u8).range(0..=5))]
+        log_verbosity: u8,
         /// K-cache format (for example f16, q8_0, or q4_0).
         #[arg(long)]
         cache_type_k: Option<String>,
@@ -249,6 +252,7 @@ async fn main() -> Result<()> {
             load_mode,
             lazy_mode,
             reasoning,
+            log_verbosity,
             cache_type_k,
             cache_type_v,
         } => {
@@ -266,6 +270,7 @@ async fn main() -> Result<()> {
                 &load_mode,
                 &lazy_mode,
                 &reasoning,
+                log_verbosity,
                 cache_type_k,
                 cache_type_v,
             )
@@ -383,6 +388,7 @@ async fn run_gguf_server(
     load_mode: &str,
     lazy_mode: &str,
     reasoning: &str,
+    log_verbosity: u8,
     cache_type_k: Option<String>,
     cache_type_v: Option<String>,
 ) -> Result<()> {
@@ -418,6 +424,7 @@ async fn run_gguf_server(
         "off" => ReasoningMode::Off,
         _ => return Err(anyhow!("unsupported reasoning mode: {reasoning}")),
     };
+    config.log_verbosity = log_verbosity;
     config.cache_type_k = cache_type_k;
     config.cache_type_v = cache_type_v;
 
