@@ -28,7 +28,14 @@ That source snapshot includes a native Windows ARM64 Snapdragon preset with both
 
 ## Build the llama.cpp sidecar
 
-On a native Windows-on-Snapdragon machine, install the C++ prerequisites from the upstream Windows guide: Visual Studio ARM64 build tools, LLVM/Clang, CMake, Git, Python, the Adreno OpenCL SDK and (for HTP) the Hexagon SDK.
+On a native Windows-on-Snapdragon machine, install the C++ prerequisites from the upstream Windows guide: Visual Studio ARM64 build tools, LLVM/Clang, CMake, Git, Python, **Ninja**, the Adreno OpenCL SDK and (for HTP) the Hexagon SDK. The pinned CMake preset uses Ninja as its build generator. Install it with:
+
+```powershell
+winget install --id Ninja-build.Ninja -e
+ninja --version
+```
+
+Close and reopen PowerShell after installation so Ninja is available on `PATH`. The build helper now checks for Ninja before starting CMake and prints this installation command when it is missing.
 
 From the npurun-hybrid repository root, use the pinned build helper:
 
