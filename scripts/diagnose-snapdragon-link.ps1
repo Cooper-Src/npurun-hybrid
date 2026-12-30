@@ -262,6 +262,33 @@ if ($ShortClang -ne $Clang) {
     $shortText | Tee-Object -FilePath $shortLog
     Write-Host ("Short-path cmd.exe link exit code: {0}" -f $shortExit)
     Write-Host ("Short-path executable created: {0}" -f (Test-Path -LiteralPath $ShortExecutable -PathType Leaf))
+
+    Write-Host ""
+    Write-Host "Retry with no quotes around the short-path compiler and no outer /C command quotes..."
+    $UnquotedExecutable = Join-Path $OutputDirectory "test-unquoted.exe"
+    $UnquotedInner = $cmdInner.Replace('"' + $Clang + '"', $ShortClang).Replace('"' + $CmdExecutable + '"', '"' + $UnquotedExecutable + '"')
+    $UnquotedArguments = '/D /S /C ' + $UnquotedInner
+    $unquotedInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $unquotedInfo.FileName = $ComSpec
+    $unquotedInfo.Arguments = $UnquotedArguments
+    $unquotedInfo.WorkingDirectory = $OutputDirectory
+    $unquotedInfo.UseShellExecute = $false
+    $unquotedInfo.CreateNoWindow = $true
+    $unquotedInfo.RedirectStandardOutput = $true
+    $unquotedInfo.RedirectStandardError = $true
+    $unquotedProcess = New-Object System.Diagnostics.Process
+    $unquotedProcess.StartInfo = $unquotedInfo
+    [void]$unquotedProcess.Start()
+    $unquotedStdoutTask = $unquotedProcess.StandardOutput.ReadToEndAsync()
+    $unquotedStderrTask = $unquotedProcess.StandardError.ReadToEndAsync()
+    $unquotedProcess.WaitForExit()
+    $unquotedExit = $unquotedProcess.ExitCode
+    $unquotedText = $unquotedStdoutTask.Result + $unquotedStderrTask.Result
+    $unquotedLog = Join-Path $OutputDirectory "cmd-unquoted-output.txt"
+    $unquotedText | Tee-Object -FilePath $unquotedLog
+    Write-Host ("Unquoted cmd.exe link exit code: {0}" -f $unquotedExit)
+    Write-Host ("Unquoted executable created: {0}" -f (Test-Path -LiteralPath $UnquotedExecutable -PathType Leaf))
+    Write-Host ("Unquoted cmd.exe log: {0}" -f $unquotedLog)
 }
 else {
     Write-Host "No distinct 8.3 compiler path is available; short-path comparison skipped." -ForegroundColor Yellow
