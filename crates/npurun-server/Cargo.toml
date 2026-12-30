@@ -22,5 +22,9 @@ tower-http = { workspace = true }
 futures = { workspace = true }
 futures-util = { workspace = true }
 bytes = { workspace = true }
-npurun-core = { path = "../npurun-core", features = ["genie"] }
+npurun-core = { path = "../npurun-core" }
 npurun-registry = { path = "../npurun-registry" }
+
+[features]
+default = []
+genie = ["npurun-core/genie"]
