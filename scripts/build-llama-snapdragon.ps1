@@ -220,6 +220,27 @@ if ($LASTEXITCODE -ne 0) {
     throw "Could not inspect the llama.cpp working tree."
 }
 
+# llama.cpp's Snapdragon build normally copies this user preset into the
+# checkout root. It is intentionally untracked upstream; permit it only when
+# its contents exactly match the pinned docs copy. Any user-edited variant is
+# still treated as a local change and is never overwritten silently.
+$GeneratedPresetStatus = "?? CMakeUserPresets.json"
+if ($WorkingTree -contains $GeneratedPresetStatus) {
+    $GeneratedPreset = Join-Path $SourceDirectory "CMakeUserPresets.json"
+    $PinnedPreset = Join-Path $SourceDirectory "docs\backend\snapdragon\CMakeUserPresets.json"
+    if ((Test-Path -LiteralPath $GeneratedPreset -PathType Leaf) -and
+        (Test-Path -LiteralPath $PinnedPreset -PathType Leaf)) {
+        $GeneratedHash = (Get-FileHash -LiteralPath $GeneratedPreset -Algorithm SHA256).Hash
+        $PinnedHash = (Get-FileHash -LiteralPath $PinnedPreset -Algorithm SHA256).Hash
+        if ($GeneratedHash -eq $PinnedHash) {
+            $WorkingTree = @($WorkingTree | Where-Object { $_ -ne $GeneratedPresetStatus })
+        }
+        else {
+            throw "CMakeUserPresets.json in the llama.cpp checkout differs from the pinned Snapdragon preset. Review or move it before rebuilding; the helper will not discard custom preset changes."
+        }
+    }
+}
+
 $IsUninitializedWorkingTree = ($WorkingTree.Count -gt 0)
 if ($IsUninitializedWorkingTree) {
     foreach ($Entry in $WorkingTree) {
@@ -264,9 +285,11 @@ if (-not $CopyPreset) {
 }
 if ($CopyPreset) {
     if (Test-Path -LiteralPath $PresetDestination -PathType Leaf) {
-        $BackupPreset = "$PresetDestination.npurun-backup"
+        $BackupDirectory = Join-Path ([System.IO.Path]::GetTempPath()) "npurun-hybrid-build-backups"
+        New-Item -ItemType Directory -Path $BackupDirectory -Force | Out-Null
+        $BackupPreset = Join-Path $BackupDirectory ("CMakeUserPresets.{0}.json" -f $DestinationHash.Substring(0, 12))
         Copy-Item -LiteralPath $PresetDestination -Destination $BackupPreset -Force
-        Write-Warning "The existing CMakeUserPresets.json was backed up to $BackupPreset."
+        Write-Warning "The existing CMakeUserPresets.json was backed up outside the llama.cpp checkout to $BackupPreset."
     }
     Copy-Item -LiteralPath $PresetSource -Destination $PresetDestination -Force
     Write-Host "Installed the pinned Snapdragon CMake user presets." -ForegroundColor Green
