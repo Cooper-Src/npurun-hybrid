@@ -483,6 +483,18 @@ impl Engine {
     {
         Err(EngineError::FeatureDisabled(self.config.backend))
     }
+
+    /// Stub implementation when the `genie` feature is off.
+    #[cfg(not(feature = "genie"))]
+    pub fn reset_dialog(&self) -> Result<(), EngineError> {
+        Err(EngineError::FeatureDisabled(self.config.backend))
+    }
+
+    /// Stub implementation when the `genie` feature is off.
+    #[cfg(not(feature = "genie"))]
+    pub fn signal_abort(&self) -> Result<(), EngineError> {
+        Err(EngineError::FeatureDisabled(self.config.backend))
+    }
 }
 
 #[cfg(test)]
