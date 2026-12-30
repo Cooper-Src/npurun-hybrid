@@ -410,7 +410,7 @@ mod tests {
         assert!(args.windows(2).any(|pair| pair[0] == "--ctx-size" && pair[1] == "4096"));
         assert!(args.windows(2).any(|pair| pair[0] == "--load-mode" && pair[1] == "mmap"));
         assert!(args.windows(2).any(|pair| pair[0] == "--lazy-mode" && pair[1] == "on"));
-        let _ = std::fs::remove_file(path);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -422,7 +422,7 @@ mod tests {
         config.gpu_layers = -3;
         assert!(config.build_args().is_err());
 
-        let _ = std::fs::remove_file(path);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

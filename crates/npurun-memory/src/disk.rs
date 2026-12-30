@@ -128,6 +128,16 @@ impl DiskFile {
 
     /// Read a byte range and return it in an owned buffer.
     pub fn read_range(&self, offset: u64, length: usize) -> Result<Vec<u8>, DiskError> {
+        let length_u64 = u64::try_from(length).map_err(|_| DiskError::OffsetOverflow)?;
+        let end = offset.checked_add(length_u64).ok_or(DiskError::OffsetOverflow)?;
+        if end > self.len {
+            return Err(DiskError::RangeOutOfBounds {
+                offset,
+                end,
+                file_size: self.len,
+            });
+        }
+
         let mut bytes = vec![0; length];
         self.read_exact_at(offset, &mut bytes)?;
         Ok(bytes)
@@ -275,6 +285,7 @@ impl DiskChunkReader {
 mod tests {
     use super::{DiskChunkReader, DiskError, DiskFile};
     use std::fs;
+    use std::io;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
@@ -297,7 +308,11 @@ mod tests {
 
     impl Drop for TempFile {
         fn drop(&mut self) {
-            let _ = fs::remove_file(&self.0);
+            match fs::remove_file(&self.0) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => {}
+            }
         }
     }
 

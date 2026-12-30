@@ -17,6 +17,9 @@ pub enum CacheError {
         /// Total cache capacity.
         capacity_bytes: u64,
     },
+    /// Empty chunks would let cache metadata grow without using the byte budget.
+    #[error("empty chunks cannot be cached")]
+    EmptyChunk,
     /// The key is already resident. Existing entries are never silently replaced.
     #[error("chunk key is already present in the cache")]
     KeyAlreadyPresent,
@@ -96,6 +99,9 @@ where
         }
 
         let size_bytes = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        if size_bytes == 0 {
+            return Err(CacheError::EmptyChunk);
+        }
         if size_bytes > self.capacity_bytes {
             return Err(CacheError::EntryTooLarge {
                 size_bytes,
@@ -103,14 +109,10 @@ where
             });
         }
 
-        while self.resident_bytes > self.capacity_bytes - size_bytes {
-            if !self.evict_one_unpinned() {
-                return Err(CacheError::NoEvictableSpace {
-                    requested_bytes: size_bytes,
-                    resident_bytes: self.resident_bytes,
-                    capacity_bytes: self.capacity_bytes,
-                });
-            }
+        let available_bytes = self.capacity_bytes - self.resident_bytes;
+        let bytes_to_free = size_bytes.saturating_sub(available_bytes);
+        if bytes_to_free > 0 {
+            self.evict_for(bytes_to_free, size_bytes)?;
         }
 
         self.resident_bytes += size_bytes;
@@ -128,25 +130,54 @@ where
         }
     }
 
-    /// Remove the oldest entry whose buffer is owned only by this cache.
-    fn evict_one_unpinned(&mut self) -> bool {
-        let Some(position) = self.lru.iter().position(|key| {
-            self.entries
-                .get(key)
-                .is_some_and(|value| Arc::strong_count(value) == 1)
-        }) else {
-            return false;
-        };
+    /// Evict enough unpinned entries to satisfy a request, or leave the cache unchanged.
+    ///
+    /// Candidate selection is completed before any entry is removed. A failed
+    /// insertion therefore cannot flush useful cold entries when the remaining
+    /// resident buffers are pinned by active readers.
+    fn evict_for(
+        &mut self,
+        required_bytes: u64,
+        requested_bytes: u64,
+    ) -> Result<(), CacheError> {
+        let mut candidates = Vec::new();
+        let mut bytes_selected = 0u64;
 
-        let Some(key) = self.lru.remove(position) else {
-            return false;
-        };
-        let Some(value) = self.entries.remove(&key) else {
-            return false;
-        };
+        for key in &self.lru {
+            let Some(value) = self.entries.get(key) else {
+                continue;
+            };
+            if Arc::strong_count(value) != 1 {
+                continue;
+            }
 
-        self.resident_bytes -= u64::try_from(value.len()).unwrap_or(u64::MAX);
-        true
+            candidates.push(key.clone());
+            bytes_selected = bytes_selected
+                .saturating_add(u64::try_from(value.len()).unwrap_or(u64::MAX));
+            if bytes_selected >= required_bytes {
+                break;
+            }
+        }
+
+        if bytes_selected < required_bytes {
+            return Err(CacheError::NoEvictableSpace {
+                requested_bytes,
+                resident_bytes: self.resident_bytes,
+                capacity_bytes: self.capacity_bytes,
+            });
+        }
+
+        for key in candidates {
+            if let Some(value) = self.entries.remove(&key) {
+                if let Some(position) = self.lru.iter().position(|candidate| candidate == &key) {
+                    self.lru.remove(position);
+                }
+                self.resident_bytes -=
+                    u64::try_from(value.len()).unwrap_or(u64::MAX);
+            }
+        }
+
+        Ok(())
     }
 }
 
@@ -192,6 +223,32 @@ mod tests {
         let error = cache.insert("large", Arc::from(&b"four"[..])).unwrap_err();
         assert!(matches!(error, CacheError::EntryTooLarge { .. }));
         assert_eq!(cache.stats().resident_bytes, 0);
+    }
+
+    #[test]
+    fn rejects_empty_chunks_without_growing_metadata() {
+        let mut cache = ChunkCache::new(8);
+        let error = cache.insert("empty", Arc::from(&b""[..])).unwrap_err();
+
+        assert_eq!(error, CacheError::EmptyChunk);
+        assert_eq!(cache.stats().resident_chunks, 0);
+        assert_eq!(cache.stats().resident_bytes, 0);
+    }
+
+    #[test]
+    fn failed_insert_does_not_evict_unpinned_entries() {
+        let mut cache = ChunkCache::new(8);
+        cache.insert("cold", Arc::from(&b"cc"[..])).unwrap();
+        cache.insert("pinned", Arc::from(&b"pppppp"[..])).unwrap();
+        let pin = cache.get(&"pinned").unwrap();
+
+        assert!(matches!(
+            cache.insert("incoming", Arc::from(&b"1234567"[..])),
+            Err(CacheError::NoEvictableSpace { .. })
+        ));
+        assert!(cache.get(&"cold").is_some());
+        assert_eq!(cache.stats().resident_bytes, 8);
+        drop(pin);
     }
 
     #[test]
