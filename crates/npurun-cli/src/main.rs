@@ -740,8 +740,13 @@ fn format_uptime(secs: u64) -> String {
 
 fn print_versions() -> Result<()> {
     println!("npurun       {}", env!("CARGO_PKG_VERSION"));
-    let v = qnn::api_version();
-    println!("libGenie     {}.{}.{}", v.major, v.minor, v.patch);
+    #[cfg(feature = "genie")]
+    {
+        let v = qnn::api_version();
+        println!("libGenie     {}.{}.{}", v.major, v.minor, v.patch);
+    }
+    #[cfg(not(feature = "genie"))]
+    println!("libGenie     (not built; rebuild with --features genie)");
     if let Ok(root) = env::var("QNN_SDK_ROOT") {
         let sdk_yaml = Path::new(&root).join("sdk.yaml");
         let mut shown = false;
@@ -798,6 +803,7 @@ fn show_hardware() -> Result<()> {
             })
         })
     });
+    #[cfg(feature = "genie")]
     let v = qnn::api_version();
 
     println!("SoC:              {soc}");
@@ -815,12 +821,20 @@ fn show_hardware() -> Result<()> {
         (None, Some(root)) => println!("QAIRT SDK:        (sdk.yaml not parseable; root: {root})"),
         _ => println!("QAIRT SDK:        (QNN_SDK_ROOT not set)"),
     }
+    #[cfg(feature = "genie")]
     println!("libGenie:         {}.{}.{}", v.major, v.minor, v.patch);
+    #[cfg(not(feature = "genie"))]
+    println!("libGenie:         (not built; rebuild with --features genie)");
     println!();
-    println!("Status:           Genie API loaded; npurun does not gate on SoC strings.");
-    println!("                  If a model fails to load on this hardware, that is a");
-    println!("                  real failure and worth filing as an issue with this");
-    println!("                  output attached.");
+    #[cfg(feature = "genie")]
+    {
+        println!("Status:           Genie API loaded; npurun does not gate on SoC strings.");
+        println!("                  If a model fails to load on this hardware, that is a");
+        println!("                  real failure and worth filing as an issue with this");
+        println!("                  output attached.");
+    }
+    #[cfg(not(feature = "genie"))]
+    println!("Status:           GGUF-only build; Genie/QNN support is disabled.");
     Ok(())
 }
 
