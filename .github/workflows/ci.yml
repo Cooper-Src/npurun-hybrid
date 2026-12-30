@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   fmt-clippy:
@@ -36,6 +37,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: cargo test
         run: cargo test --workspace --exclude qnn --exclude qnn-sys
+
+  hybrid-crates:
+    name: hybrid memory + GGML adapter (no Qualcomm SDK)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: cargo fmt
+        run: cargo fmt --all -- --check
+      - name: clippy (hybrid crates only)
+        run: cargo clippy -p npurun-memory -p npurun-ggml --all-targets --locked -- -D warnings
+      - name: tests (hybrid crates only)
+        run: cargo test -p npurun-memory -p npurun-ggml --locked
 
   python-lint:
     name: npu-convert lint
