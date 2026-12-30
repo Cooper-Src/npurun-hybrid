@@ -15,7 +15,7 @@ $RepositoryUrl = "https://github.com/ggml-org/llama.cpp"
 $PinnedCommit = "e5a20b0c0a5a891c64dcd2b03514d39d8821fbe6"
 $SourceDirectory = [System.IO.Path]::GetFullPath($SourceDirectory)
 $ParentDirectory = Split-Path -Parent $SourceDirectory
-$ProgramFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
+$ProgramFilesX86 = [System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::ProgramFilesX86)
 
 function Invoke-NativeCommand {
     param(
@@ -146,6 +146,8 @@ if (-not $ResourceCompiler) {
 }
 $ShortManifestTool = Get-ShortPath -Path $ManifestTool.Source
 $ShortResourceCompiler = Get-ShortPath -Path $ResourceCompiler.Source
+$MakeProgram = if ($Jom) { $Jom.Source } else { $NMake.Source }
+$ShortMakeProgram = Get-ShortPath -Path $MakeProgram
 Write-Host ("Visual Studio ARM64 environment ready; mt.exe: {0}" -f $ShortManifestTool) -ForegroundColor Green
 Write-Host ("CMake generator selected: {0}" -f $BuildGenerator) -ForegroundColor Green
 if (-not $Jom) {
@@ -321,6 +323,7 @@ $CMakeArguments = @(
     "-G", $BuildGenerator,
     "-DCMAKE_MT:FILEPATH=$ShortManifestTool",
     "-DCMAKE_RC_COMPILER:FILEPATH=$ShortResourceCompiler",
+    "-DCMAKE_MAKE_PROGRAM:FILEPATH=$ShortMakeProgram",
     "-DGGML_HEXAGON_HTP_DEBUG=OFF",
     "-DGGML_HEXAGON_STUB=OFF",
     "-B", $BuildDirectoryName
