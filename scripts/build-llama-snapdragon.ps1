@@ -15,6 +15,7 @@ $RepositoryUrl = "https://github.com/ggml-org/llama.cpp"
 $PinnedCommit = "e5a20b0c0a5a891c64dcd2b03514d39d8821fbe6"
 $SourceDirectory = [System.IO.Path]::GetFullPath($SourceDirectory)
 $ParentDirectory = Split-Path -Parent $SourceDirectory
+$ProjectRoot = Split-Path -Parent $PSScriptRoot
 $ProgramFilesX86 = [System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::ProgramFilesX86)
 
 function Invoke-NativeCommand {
@@ -359,7 +360,9 @@ if ($Backend -eq "OpenCL") {
 }
 
 $BuildJobs = [Math]::Max(1, [Math]::Min($Jobs, [Environment]::ProcessorCount))
-$InstallRoot = Join-Path $SourceDirectory "pkg-windows\llama.cpp"
+# Keep installed binaries outside the vendored llama.cpp Git checkout.
+# The project root ignores /target, so subsequent builds do not dirty that checkout.
+$InstallRoot = Join-Path $ProjectRoot "target\llama.cpp-snapdragon"
 
 if ($Jom) {
     Write-Host ("Parallel build enabled through JOM ({0} jobs)." -f $BuildJobs) -ForegroundColor Green
