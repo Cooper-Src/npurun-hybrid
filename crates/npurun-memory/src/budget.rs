@@ -238,13 +238,9 @@ impl MemoryBudget {
         targets[index] = true;
         state.physical_used += bytes;
         state.target_used[index] += bytes;
-        state.allocations.insert(
-            id,
-            AllocationRecord {
-                bytes,
-                targets,
-            },
-        );
+        state
+            .allocations
+            .insert(id, AllocationRecord { bytes, targets });
 
         Ok(MemoryAllocation {
             lease: Arc::new(AllocationLease {
@@ -293,10 +289,7 @@ impl Drop for AllocationLease {
     fn drop(&mut self) {
         // Drop cannot report a poisoned mutex. Recover the inner state so that
         // ordinary handle destruction still attempts to release its entry.
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(record) = state.allocations.remove(&self.id) {
             state.physical_used = state.physical_used.saturating_sub(record.bytes);
             for (index, attached) in record.targets.iter().enumerate() {
@@ -422,9 +415,7 @@ impl MemoryAllocation {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        BudgetError, MemoryBudget, MemoryKind, MemoryLimits, MemoryTarget,
-    };
+    use super::{BudgetError, MemoryBudget, MemoryKind, MemoryLimits, MemoryTarget};
 
     fn limits() -> MemoryLimits {
         MemoryLimits {
