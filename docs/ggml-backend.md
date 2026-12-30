@@ -34,7 +34,7 @@ In Visual Studio Installer, select the **Desktop development with C++** workload
 
 **The Windows helper intentionally overrides upstream's Ninja generator with NMake Makefiles.** Your diagnostics proved that a direct ARM64 Clang/LLD link succeeds, while Ninja's generated `cmd.exe /C "cd . && ... && cd ."` invocation fails on this machine. NMake uses CMake's makefile link-script path instead of that Ninja command wrapper. The helper also passes the discovered `mt.exe` and `rc.exe` paths explicitly to CMake and resolves LLVM/SDK paths to Windows 8.3 short paths where available.
 
-NMake builds serially. When `jom.exe` is available on `PATH`, the helper automatically selects CMake's **NMake Makefiles JOM** generator and builds in parallel using the requested `-Jobs` count. JOM is optional; the standard Visual Studio Build Tools installation provides NMake.
+NMake builds serially. When `jom.exe` is available on `PATH`, the helper automatically selects CMake's **NMake Makefiles JOM** generator and builds in parallel using the requested `-Jobs` count. JOM is optional; the standard Visual Studio Build Tools installation provides NMake. For a first successful build, the serial fallback avoids the Ninja shell issue; JOM can be added later if parallel native compilation is desired.
 
 The build must also run inside the Visual Studio ARM64 developer environment. From a normal PowerShell window, initialize it with the Visual Studio launcher (the helper will stop with this command if the environment is not active):
 
@@ -44,7 +44,7 @@ $vs = & $vswhere -latest -products * -property installationPath
 & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch arm64 -SkipAutomaticLocation
 ```
 
-Keep using that same PowerShell window. Verify that `$env:VSCMD_ARG_TGT_ARCH` is `arm64`, `$env:LIB` and `$env:INCLUDE` are populated, and `Get-Command mt.exe` succeeds. The manifest tool is part of the Windows SDK toolchain; without it, CMake/Ninja can fail at the final compiler test with a generic "The system cannot find the path specified" message. The helper now checks for this environment before configuring CMake.
+Keep using that same PowerShell window. Verify that `$env:VSCMD_ARG_TGT_ARCH` is `arm64`, `$env:LIB` and `$env:INCLUDE` are populated, and `Get-Command mt.exe` succeeds. The manifest and resource compilers are part of the Windows SDK toolchain. The helper now checks for both and passes their explicit short paths, plus the selected ARM64 make-program path, to CMake.
 
 From the npurun-hybrid repository root, use the pinned build helper:
 
