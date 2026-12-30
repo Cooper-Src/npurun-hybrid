@@ -48,6 +48,22 @@ jobs:
           components: rustfmt, clippy
       - name: cargo fmt
         run: cargo fmt --all -- --check
+      - name: parse Snapdragon build helper (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $scriptPath = Join-Path $PWD "scripts\build-llama-snapdragon.ps1"
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            $scriptPath,
+            [ref]$tokens,
+            [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          Write-Host "PowerShell 5.1 parser accepted $scriptPath" -ForegroundColor Green
       - name: clippy (hybrid crates only)
         run: cargo clippy -p npurun-memory -p npurun-ggml --all-targets --locked -- -D warnings
       - name: tests (hybrid crates only)
